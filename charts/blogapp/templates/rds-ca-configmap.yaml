@@ -1,0 +1,10 @@
+{{- if and (eq .Values.chartMode "config") .Values.config.enabled }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: blogapp-rds-ca
+  namespace: {{ .Release.Namespace }}
+data:
+  rds-ca.pem: |
+{{ required "RDS CA bundle is missing from the chart" (.Files.Get "files/rds/ap-southeast-1-bundle.pem") | indent 4 }}
+{{- end }}

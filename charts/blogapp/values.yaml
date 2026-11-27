@@ -1,6 +1,9 @@
 chartMode: app
 config:
   enabled: false
+migration:
+  enabled: false
+  images: {}
 database:
   host: ""
   port: 3306

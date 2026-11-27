@@ -1,0 +1,21 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: blogapp-dev
+  namespace: argocd
+spec:
+  project: blogapp-dev
+  source:
+    repoURL: https://github.com/Vinh5905/blog-gitops.git
+    targetRevision: main
+    path: charts/blogapp
+    helm:
+      releaseName: blogapp
+      valueFiles:
+        - ../../environments/dev/values.yaml
+        - ../../environments/dev/release-values.yaml
+      valuesObject:
+        chartMode: app
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: blogapp-dev

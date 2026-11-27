@@ -1,0 +1,7 @@
+# Backend CI run 44146759589, attempt 1, source 1944bd2d79ac998eb4a4491889d611916b665190.
+migration:
+  enabled: true
+  images:
+    userauthservice: ghcr.io/vinh5905/blog_app_microservices/migration-userauthservice@sha256:61ef1e5fd625381f394e74089afeefb780e85f3ffc2b52cb8969e09636030278
+    postservice: ghcr.io/vinh5905/blog_app_microservices/migration-postservice@sha256:448aab54c9e3f815ed8ddc43bafbf04f389f800838803da9afe24ab3a4b82945
+    commentservice: ghcr.io/vinh5905/blog_app_microservices/migration-commentservice@sha256:6dcde122d2baec0aed5dbfb70454f367fd62670b18571d0f1ec29fb09c364a26

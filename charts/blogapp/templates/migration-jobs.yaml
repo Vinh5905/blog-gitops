@@ -1,0 +1,105 @@
+{{- if and (eq .Values.chartMode "app") .Values.migration.enabled }}
+{{- range $name, $_ := .Values.backendServices }}
+{{- $image := required (printf "migration.images.%s is required" $name) (index $.Values.migration.images $name) }}
+{{- if not (regexMatch "@sha256:[a-f0-9]{64}$" $image) }}
+{{- fail (printf "migration.images.%s must be pinned by SHA-256 digest" $name) }}
+{{- end }}
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: blogapp-{{ $name }}-migrate
+  namespace: {{ $.Release.Namespace }}
+  annotations:
+    argocd.argoproj.io/hook: PreSync
+    argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
+spec:
+  backoffLimit: 1
+  activeDeadlineSeconds: 600
+  template:
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: rds-truststore
+          image: {{ $image | quote }}
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              cd /var/run/blogapp-rds
+              awk '
+                /-----BEGIN CERTIFICATE-----/ { file = sprintf("rds-ca-%d.pem", ++cert) }
+                file != "" { print > file }
+                /-----END CERTIFICATE-----/ { close(file); file = "" }
+              ' /rds-ca/rds-ca.pem
+              for cert in rds-ca-*.pem; do
+                test -s "$cert"
+                keytool -importcert -noprompt -storetype PKCS12 \
+                  -keystore truststore.p12 -storepass changeit \
+                  -alias "${cert%.pem}" -file "$cert"
+              done
+          resources:
+            requests:
+              cpu: 100m
+              memory: 192Mi
+            limits:
+              memory: 384Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: rds-ca
+              mountPath: /rds-ca
+              readOnly: true
+            - name: rds-truststore
+              mountPath: /var/run/blogapp-rds
+      containers:
+        - name: flyway
+          image: {{ $image | quote }}
+          args: ["migrate"]
+          env:
+            - name: FLYWAY_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: blogapp-{{ $name }}-config
+                  key: FLYWAY_URL
+            - name: FLYWAY_USER
+              valueFrom:
+                secretKeyRef:
+                  name: blogapp-{{ $name }}-migration
+                  key: FLYWAY_USER
+            - name: FLYWAY_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: blogapp-{{ $name }}-migration
+                  key: FLYWAY_PASSWORD
+          resources:
+            requests:
+              cpu: 100m
+              memory: 192Mi
+            limits:
+              memory: 384Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: rds-truststore
+              mountPath: /var/run/blogapp-rds
+              readOnly: true
+      volumes:
+        - name: rds-ca
+          configMap:
+            name: blogapp-rds-ca
+        - name: rds-truststore
+          emptyDir: {}
+{{- end }}
+{{- end }}
