@@ -1,0 +1,30 @@
+{{- if and (eq .Values.chartMode "config") .Values.config.enabled }}
+{{- $host := required "database.host is required in config mode" .Values.database.host }}
+{{- range $name, $service := .Values.backendServices }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: blogapp-{{ $name }}-config
+  namespace: {{ $.Release.Namespace }}
+data:
+  SERVER_PORT: "8080"
+  MANAGEMENT_PORT: "9090"
+  DB_URL: {{ printf "jdbc:mysql://%s:%v/%s?sslMode=VERIFY_IDENTITY" $host $.Values.database.port $service.database | quote }}
+  FLYWAY_URL: {{ printf "jdbc:mysql://%s:%v/%s?sslMode=VERIFY_IDENTITY" $host $.Values.database.port $service.database | quote }}
+  FLYWAY_ENABLED: "false"
+  JWT_EXPIRATION_SECONDS: {{ $.Values.jwt.expirationSeconds | quote }}
+{{- end }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: blogapp-api-gateway-server-config
+  namespace: {{ .Release.Namespace }}
+data:
+  SERVER_PORT: "8080"
+  MANAGEMENT_PORT: "9090"
+  AUTH_SERVICE_URL: "http://userauthservice:8080"
+  POST_SERVICE_URL: "http://postservice:8080"
+  COMMENT_SERVICE_URL: "http://commentservice:8080"
+{{- end }}

@@ -1,1 +1,5 @@
-{}
+config:
+  enabled: true
+database:
+  host: blogapp-dev.c7c8600y4fkz.ap-southeast-1.rds.amazonaws.com
+  port: 3306

@@ -1,2 +1,28 @@
 chartMode: app
+config:
+  enabled: false
+database:
+  host: ""
+  port: 3306
+jwt:
+  expirationSeconds: 3600
+backendServices:
+  userauthservice:
+    database: userdb
+    runtimeUser: user_service
+    migrationUser: user_migrator
+    passwordKey: userDbPassword
+    migrationPasswordKey: userMigrationPassword
+  postservice:
+    database: postdb
+    runtimeUser: post_service
+    migrationUser: post_migrator
+    passwordKey: postDbPassword
+    migrationPasswordKey: postMigrationPassword
+  commentservice:
+    database: commentdb
+    runtimeUser: comment_service
+    migrationUser: comment_migrator
+    passwordKey: commentDbPassword
+    migrationPasswordKey: commentMigrationPassword
 secrets: {}
