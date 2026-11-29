@@ -1,0 +1,64 @@
+name: GitOps CI
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  helm:
+    name: Helm render gate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Helm
+        shell: bash
+        run: |
+          curl -fsSL https://get.helm.sh/helm-v4.3.1-linux-amd64.tar.gz \
+            -o "$RUNNER_TEMP/helm.tar.gz"
+          printf '%s  %s\n' \
+            '0403a88ae20913d11b10a2467b50087721fea7581736da6b9d3992f5357fe54b' \
+            "$RUNNER_TEMP/helm.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/helm.tar.gz" -C "$RUNNER_TEMP" linux-amd64/helm
+          sudo install -m 0755 "$RUNNER_TEMP/linux-amd64/helm" /usr/local/bin/helm
+          helm version --short
+
+      - name: Lint and render config
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/rendered"
+          helm lint charts/blogapp --namespace blogapp-dev \
+            -f environments/dev/values.yaml \
+            -f ci/config-values.yaml
+          helm template blogapp charts/blogapp --namespace blogapp-dev \
+            -f environments/dev/values.yaml \
+            -f ci/config-values.yaml > "$RUNNER_TEMP/rendered/config.yaml"
+          test -s "$RUNNER_TEMP/rendered/config.yaml"
+
+      - name: Lint and render app
+        shell: bash
+        run: |
+          helm lint charts/blogapp --namespace blogapp-dev \
+            -f environments/dev/values.yaml \
+            -f environments/dev/release-values.yaml \
+            --set chartMode=app
+          helm template blogapp charts/blogapp --namespace blogapp-dev \
+            -f environments/dev/values.yaml \
+            -f environments/dev/release-values.yaml \
+            --set chartMode=app > "$RUNNER_TEMP/rendered/app.yaml"
+          test -s "$RUNNER_TEMP/rendered/app.yaml"
+
+      - name: Upload rendered manifests
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: rendered-manifests
+          path: ${{ runner.temp }}/rendered/
+          if-no-files-found: error
+          retention-days: 7

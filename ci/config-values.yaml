@@ -1,0 +1,18 @@
+chartMode: config
+
+config:
+  enabled: true
+
+database:
+  host: mysql.ci.invalid
+  port: 3306
+
+secrets:
+  jwtSecret: ci-only-jwt-secret-for-rendering-1234567890
+  userDbPassword: ci-only-user-password
+  userMigrationPassword: ci-only-user-migration-password
+  postDbPassword: ci-only-post-password
+  postMigrationPassword: ci-only-post-migration-password
+  commentDbPassword: ci-only-comment-password
+  commentMigrationPassword: ci-only-comment-migration-password
+  cmpSmokeTest: blogapp-test
