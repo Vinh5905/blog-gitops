@@ -7,3 +7,7 @@ database:
 ingress:
   enabled: true
   host: dev.blogapp.todicode.tech
+
+corsAllowedOrigins:
+  - https://dev.blogapp.todicode.tech
+  - http://127.0.0.1:18080
