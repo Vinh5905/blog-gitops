@@ -1,6 +1,7 @@
 {{- if and (eq .Values.chartMode "config") .Values.config.enabled }}
 {{- $host := required "database.host is required in config mode" .Values.database.host }}
 {{- range $name, $service := .Values.backendServices }}
+{{- $jdbcURL := printf "jdbc:mysql://%s:%v/%s?sslMode=VERIFY_IDENTITY&trustCertificateKeyStoreUrl=file:/var/run/blogapp-rds/truststore.p12&trustCertificateKeyStoreType=PKCS12&trustCertificateKeyStorePassword=changeit&fallbackToSystemTrustStore=false" $host $.Values.database.port $service.database }}
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -10,8 +11,8 @@ metadata:
 data:
   SERVER_PORT: "8080"
   MANAGEMENT_PORT: "9090"
-  DB_URL: {{ printf "jdbc:mysql://%s:%v/%s?sslMode=VERIFY_IDENTITY" $host $.Values.database.port $service.database | quote }}
-  FLYWAY_URL: {{ printf "jdbc:mysql://%s:%v/%s?sslMode=VERIFY_IDENTITY&trustCertificateKeyStoreUrl=file:/var/run/blogapp-rds/truststore.p12&trustCertificateKeyStoreType=PKCS12&trustCertificateKeyStorePassword=changeit&fallbackToSystemTrustStore=false" $host $.Values.database.port $service.database | quote }}
+  DB_URL: {{ $jdbcURL | quote }}
+  FLYWAY_URL: {{ $jdbcURL | quote }}
   FLYWAY_ENABLED: "false"
   JWT_EXPIRATION_SECONDS: {{ $.Values.jwt.expirationSeconds | quote }}
 {{- end }}

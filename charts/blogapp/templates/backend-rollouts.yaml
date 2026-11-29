@@ -1,0 +1,123 @@
+{{- if and (eq .Values.chartMode "app") .Values.services }}
+{{- range $name, $_ := .Values.backendServices }}
+{{- $service := index $.Values.services $name | default dict }}
+{{- $image := required (printf "services.%s.image is required" $name) $service.image }}
+{{- if not (regexMatch "@sha256:[a-f0-9]{64}$" $image) }}
+{{- fail (printf "services.%s.image must be pinned by SHA-256 digest" $name) }}
+{{- end }}
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: {{ $name }}
+  namespace: {{ $.Release.Namespace }}
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app: {{ $name }}
+  strategy:
+    blueGreen:
+      activeService: {{ $name }}
+      previewService: {{ $name }}-preview
+      autoPromotionEnabled: false
+      scaleDownDelaySeconds: 300
+  template:
+    metadata:
+      labels:
+        app: {{ $name }}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      initContainers:
+        - name: rds-truststore
+          image: {{ $image | quote }}
+          command: ["/bin/sh", "-ec"]
+          args:
+            - |
+              cd /var/run/blogapp-rds
+              awk '
+                /-----BEGIN CERTIFICATE-----/ { file = sprintf("rds-ca-%d.pem", ++cert) }
+                file != "" { print > file }
+                /-----END CERTIFICATE-----/ { close(file); file = "" }
+              ' /rds-ca/rds-ca.pem
+              for cert in rds-ca-*.pem; do
+                test -s "$cert"
+                keytool -importcert -noprompt -storetype PKCS12 \
+                  -keystore truststore.p12 -storepass changeit \
+                  -alias "${cert%.pem}" -file "$cert"
+              done
+          resources:
+            requests:
+              cpu: 100m
+              memory: 192Mi
+            limits:
+              memory: 384Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: rds-ca
+              mountPath: /rds-ca
+              readOnly: true
+            - name: rds-truststore
+              mountPath: /var/run/blogapp-rds
+      containers:
+        - name: app
+          image: {{ $image | quote }}
+          envFrom:
+            - configMapRef:
+                name: blogapp-{{ $name }}-config
+            - secretRef:
+                name: blogapp-{{ $name }}-runtime
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: management
+              containerPort: 9090
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: management
+            periodSeconds: 5
+            failureThreshold: 36
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: management
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: management
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: rds-truststore
+              mountPath: /var/run/blogapp-rds
+              readOnly: true
+      volumes:
+        - name: rds-ca
+          configMap:
+            name: blogapp-rds-ca
+        - name: rds-truststore
+          emptyDir: {}
+{{- end }}
+{{- end }}

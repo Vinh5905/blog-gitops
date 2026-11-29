@@ -19,3 +19,13 @@ spec:
   destination:
     server: https://kubernetes.default.svc
     namespace: blogapp-dev
+
+  ignoreDifferences:
+    - group: ""
+      kind: Service
+      namespace: blogapp-dev
+      jsonPointers:
+        - /spec/selector/rollouts-pod-template-hash
+  syncPolicy:
+    syncOptions:
+      - RespectIgnoreDifferences=true

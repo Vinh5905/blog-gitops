@@ -1,0 +1,68 @@
+{{- if and (eq .Values.chartMode "app") .Values.services }}
+{{- $service := index .Values.services "blog-client" | default dict }}
+{{- $image := required "services.blog-client.image is required" $service.image }}
+{{- if not (regexMatch "@sha256:[a-f0-9]{64}$" $image) }}
+{{- fail "services.blog-client.image must be pinned by SHA-256 digest" }}
+{{- end }}
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: blog-client
+  namespace: {{ .Release.Namespace }}
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app: blog-client
+  strategy:
+    blueGreen:
+      activeService: blog-client
+      previewService: blog-client-preview
+      autoPromotionEnabled: false
+      scaleDownDelaySeconds: 300
+  template:
+    metadata:
+      labels:
+        app: blog-client
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        runAsGroup: 101
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: nginx
+          image: {{ $image | quote }}
+          ports:
+            - name: http
+              containerPort: 8080
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            failureThreshold: 12
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+{{- end }}

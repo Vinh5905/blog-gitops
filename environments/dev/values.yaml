@@ -3,3 +3,7 @@ config:
 database:
   host: blogapp-dev.c7c8600y4fkz.ap-southeast-1.rds.amazonaws.com
   port: 3306
+
+ingress:
+  enabled: true
+  host: dev.blogapp.todicode.tech

@@ -5,3 +5,15 @@ migration:
     userauthservice: ghcr.io/vinh5905/blog_app_microservices/migration-userauthservice@sha256:61ef1e5fd625381f394e74089afeefb780e85f3ffc2b52cb8969e09636030278
     postservice: ghcr.io/vinh5905/blog_app_microservices/migration-postservice@sha256:448aab54c9e3f815ed8ddc43bafbf04f389f800838803da9afe24ab3a4b82945
     commentservice: ghcr.io/vinh5905/blog_app_microservices/migration-commentservice@sha256:6dcde122d2baec0aed5dbfb70454f367fd62670b18571d0f1ec29fb09c364a26
+
+services:
+  userauthservice:
+    image: ghcr.io/vinh5905/blog_app_microservices/userauthservice@sha256:088219828ed1c30b6d8b17ad3719adf08136407706f88a5f26c33fc8603693b8
+  postservice:
+    image: ghcr.io/vinh5905/blog_app_microservices/postservice@sha256:a7ca6c53ea4d36f60c7eb7cbfadea6e2e5789efa0d157d84e3a0a698f4c06bb1
+  commentservice:
+    image: ghcr.io/vinh5905/blog_app_microservices/commentservice@sha256:95ae624c187c987c3e2d62c957da6d232dd4dd1469931bd719507c180a691e48
+  api-gateway-server:
+    image: ghcr.io/vinh5905/blog_app_microservices/api-gateway-server@sha256:89d307c61c5f5827e265a3d16c31db6b334a4add810110b69e47224ea2514ae9
+  blog-client:
+    image: ghcr.io/vinh5905/blog_app_microservices/blog-client@sha256:ffffa5823ccc5bb94ef9bc05a4b8e613b2b0496035c273c40b26a148422066e1

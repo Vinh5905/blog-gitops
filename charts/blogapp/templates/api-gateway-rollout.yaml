@@ -1,0 +1,73 @@
+{{- if and (eq .Values.chartMode "app") .Values.services }}
+{{- $service := index .Values.services "api-gateway-server" | default dict }}
+{{- $image := required "services.api-gateway-server.image is required" $service.image }}
+{{- if not (regexMatch "@sha256:[a-f0-9]{64}$" $image) }}
+{{- fail "services.api-gateway-server.image must be pinned by SHA-256 digest" }}
+{{- end }}
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
+metadata:
+  name: api-gateway-server
+  namespace: {{ .Release.Namespace }}
+spec:
+  replicas: 1
+  revisionHistoryLimit: 3
+  selector:
+    matchLabels:
+      app: api-gateway-server
+  strategy:
+    blueGreen:
+      activeService: api-gateway-server
+      previewService: api-gateway-server-preview
+      autoPromotionEnabled: false
+      scaleDownDelaySeconds: 300
+  template:
+    metadata:
+      labels:
+        app: api-gateway-server
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: app
+          image: {{ $image | quote }}
+          envFrom:
+            - configMapRef:
+                name: blogapp-api-gateway-server-config
+          ports:
+            - name: http
+              containerPort: 8080
+            - name: management
+              containerPort: 9090
+          startupProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: management
+            periodSeconds: 5
+            failureThreshold: 36
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: management
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: management
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 100m
+              memory: 192Mi
+            limits:
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+{{- end }}
