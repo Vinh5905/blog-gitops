@@ -16,4 +16,4 @@ services:
   api-gateway-server:
     image: ghcr.io/vinh5905/blog_app_microservices/api-gateway-server@sha256:89d307c61c5f5827e265a3d16c31db6b334a4add810110b69e47224ea2514ae9
   blog-client:
-    image: ghcr.io/vinh5905/blog_app_microservices/blog-client@sha256:ffffa5823ccc5bb94ef9bc05a4b8e613b2b0496035c273c40b26a148422066e1
+    image: ghcr.io/vinh5905/blog_app_microservices/blog-client@sha256:a7f4016df4c9ea3c8ef317e17c9ce71cb93abec23ba8301df4f62a091be518ca
