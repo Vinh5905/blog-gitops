@@ -27,5 +27,9 @@ spec:
       jsonPointers:
         - /spec/selector/rollouts-pod-template-hash
   syncPolicy:
+    automated:
+      enabled: true
+      selfHeal: true
+      prune: false
     syncOptions:
       - RespectIgnoreDifferences=true
