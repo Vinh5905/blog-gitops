@@ -7,6 +7,8 @@ kind: Service
 metadata:
   name: {{ $name }}{{ $suffix }}
   namespace: {{ $.Release.Namespace }}
+  labels:
+    app.kubernetes.io/part-of: blogapp
 spec:
   type: ClusterIP
   selector:
