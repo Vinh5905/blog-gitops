@@ -13,6 +13,9 @@ spec:
     - group: ''
       kind: Namespace
       name: blogapp-dev
+    - group: ''
+      kind: Namespace
+      name: monitoring
   namespaceResourceBlacklist:
     - group: '*'
       kind: '*'
