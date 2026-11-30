@@ -28,6 +28,10 @@ spec:
           kubernetesIngress:
             enabled: true
             ingressClass: traefik
+            publishedService:
+              enabled: false
+            ingressEndpoint:
+              hostname: dev.blogapp.todicode.tech
         service:
           spec:
             type: NodePort
