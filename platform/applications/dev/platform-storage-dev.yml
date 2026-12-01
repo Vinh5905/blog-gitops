@@ -52,3 +52,9 @@ spec:
   destination:
     server: https://kubernetes.default.svc
     namespace: kube-system
+
+  syncPolicy:
+    automated:
+      enabled: true
+      selfHeal: true
+      prune: false
