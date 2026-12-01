@@ -12,3 +12,9 @@ spec:
   destination:
     server: https://kubernetes.default.svc
     namespace: blogapp-dev
+
+  syncPolicy:
+    automated:
+      enabled: true
+      selfHeal: true
+      prune: false
