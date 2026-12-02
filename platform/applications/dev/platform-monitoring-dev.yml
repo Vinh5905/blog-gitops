@@ -16,6 +16,15 @@ spec:
       valuesObject:
         grafana:
           enabled: true
+          rbac:
+            namespaced: true
+          sidecar:
+            dashboards:
+              searchNamespace: monitoring
+              resources: configmap
+            datasources:
+              searchNamespace: monitoring
+              resources: configmap
           admin:
             existingSecret: monitoring-grafana-admin
             userKey: admin-user
