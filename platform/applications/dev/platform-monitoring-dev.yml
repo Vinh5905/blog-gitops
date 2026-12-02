@@ -21,10 +21,10 @@ spec:
           sidecar:
             dashboards:
               searchNamespace: monitoring
-              resources: configmap
+              resource: configmap
             datasources:
               searchNamespace: monitoring
-              resources: configmap
+              resource: configmap
           admin:
             existingSecret: monitoring-grafana-admin
             userKey: admin-user
