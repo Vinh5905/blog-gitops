@@ -1,0 +1,32 @@
+{{- if and (eq .Values.chartMode "app") .Values.monitoring.enabled }}
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: blogapp
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/part-of: blogapp
+    release: {{ .Values.monitoring.prometheusRelease | quote }}
+spec:
+  jobLabel: app
+  namespaceSelector:
+    matchNames:
+      - {{ .Release.Namespace }}
+  selector:
+    matchExpressions:
+      - key: app
+        operator: In
+        values:
+          - api-gateway-server
+          {{- range $name, $_ := .Values.backendServices }}
+          - {{ $name }}
+          {{- end }}
+  podTargetLabels:
+    - app
+    - rollouts-pod-template-hash
+  podMetricsEndpoints:
+    - port: management
+      path: /actuator/prometheus
+      interval: 30s
+      scrapeTimeout: 10s
+{{- end }}

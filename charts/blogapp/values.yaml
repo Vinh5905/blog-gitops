@@ -29,3 +29,7 @@ backendServices:
     passwordKey: commentDbPassword
     migrationPasswordKey: commentMigrationPassword
 secrets: {}
+
+monitoring:
+  enabled: false
+  prometheusRelease: monitoring
