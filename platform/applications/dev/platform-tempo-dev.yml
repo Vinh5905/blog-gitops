@@ -1,0 +1,117 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: platform-tempo-dev
+  namespace: argocd
+
+spec:
+  project: monitoring-dev
+
+  source:
+    repoURL: https://grafana-community.github.io/helm-charts
+    chart: tempo
+    targetRevision: '3.2.1'
+
+    helm:
+      releaseName: tempo
+      skipTests: true
+
+      valuesObject:
+        replicas: 1
+
+        serviceAccount:
+          create: true
+          automountServiceAccountToken: false
+
+        securityContext:
+          runAsNonRoot: true
+          runAsUser: 10001
+          runAsGroup: 10001
+          fsGroup: 10001
+          seccompProfile:
+            type: RuntimeDefault
+
+        tempo:
+          reportingEnabled: false
+          multitenancyEnabled: false
+          retention: 72h
+
+          extraArgs:
+            target: all
+
+          resources:
+            requests:
+              cpu: 250m
+              memory: 512Mi
+            limits:
+              memory: 1536Mi
+
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop:
+                - ALL
+
+          receivers:
+            otlp:
+              protocols:
+                grpc:
+                  endpoint: "0.0.0.0:4317"
+                http:
+                  endpoint: "0.0.0.0:4318"
+
+          storage:
+            trace:
+              backend: local
+              local:
+                path: /var/tempo/traces
+              wal:
+                path: /var/tempo/wal
+
+          querier:
+            max_concurrent_queries: 2
+
+          queryFrontend:
+            search:
+              concurrent_jobs: 2
+
+          metricsGenerator:
+            enabled: false
+
+          extraVolumeMounts:
+            - name: tempo-tmp
+              mountPath: /tmp
+
+        extraVolumes:
+          - name: tempo-tmp
+            emptyDir:
+              sizeLimit: 128Mi
+
+        persistence:
+          enabled: true
+          storageClassName: gp3
+          accessModes:
+            - ReadWriteOnce
+          size: 10Gi
+          enableStatefulSetAutoDeletePVC: false
+
+        tempoQuery:
+          enabled: false
+
+        service:
+          type: ClusterIP
+
+        serviceMonitor:
+          enabled: true
+          additionalLabels:
+            release: monitoring
+          interval: 30s
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+
+  syncPolicy:
+    syncOptions:
+      - ServerSideApply=true
