@@ -64,3 +64,91 @@ spec:
               any discovered target, or has no target, for
               {{ $labels.job }} in namespace {{ $labels.namespace }}
               for at least two minutes.
+
+
+    - name: blogapp.http
+      rules:
+        - alert: BlogAppHighHttp5xxRate
+          expr: |
+            (
+              (
+                sum by (namespace, application) (
+                  rate(
+                    http_server_requests_seconds_count{
+                      namespace="blogapp-dev",
+                      uri!~"/actuator.*",
+                      status=~"5.."
+                    }[5m]
+                  )
+                )
+                /
+                sum by (namespace, application) (
+                  rate(
+                    http_server_requests_seconds_count{
+                      namespace="blogapp-dev",
+                      uri!~"/actuator.*"
+                    }[5m]
+                  )
+                )
+              ) > 0.05
+            )
+            and on (namespace, application)
+            (
+              sum by (namespace, application) (
+                increase(
+                  http_server_requests_seconds_count{
+                    namespace="blogapp-dev",
+                    uri!~"/actuator.*"
+                  }[5m]
+                )
+              ) >= 20
+            )
+          for: 2m
+          labels:
+            severity: warning
+            environment: dev
+          annotations:
+            summary: "High HTTP 5xx rate for {{ $labels.application }}"
+            description: >-
+              HTTP 5xx responses exceed 5% of requests for
+              {{ $labels.application }} in {{ $labels.namespace }}.
+              The five-minute window contains at least approximately
+              20 requests, and the condition has persisted for two minutes.
+
+        - alert: BlogAppHighHttpLatency
+          expr: |
+            (
+              histogram_quantile(
+                0.95,
+                sum by (namespace, application, le) (
+                  rate(
+                    http_server_requests_seconds_bucket{
+                      namespace="blogapp-dev",
+                      uri!~"/actuator.*"
+                    }[5m]
+                  )
+                )
+              ) > 1
+            )
+            and on (namespace, application)
+            (
+              sum by (namespace, application) (
+                increase(
+                  http_server_requests_seconds_count{
+                    namespace="blogapp-dev",
+                    uri!~"/actuator.*"
+                  }[5m]
+                )
+              ) >= 20
+            )
+          for: 5m
+          labels:
+            severity: warning
+            environment: dev
+          annotations:
+            summary: "High HTTP latency for {{ $labels.application }}"
+            description: >-
+              Estimated HTTP p95 latency exceeds one second for
+              {{ $labels.application }} in {{ $labels.namespace }}.
+              The five-minute window contains at least approximately
+              20 requests, and the condition has persisted for five minutes.
