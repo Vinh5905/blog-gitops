@@ -1,0 +1,66 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: blogapp-alerts
+  namespace: monitoring
+  labels:
+    release: monitoring
+    app.kubernetes.io/part-of: blogapp
+spec:
+  groups:
+    - name: blogapp.availability
+      rules:
+        - alert: BlogAppMetricsUnavailable
+          expr: |
+            (
+              max by (namespace, job) (
+                up{
+                  namespace="blogapp-dev",
+                  endpoint="management",
+                  job=~"api-gateway-server|userauthservice|postservice|commentservice"
+                }
+              ) == 0
+            )
+            or
+            absent(
+              up{
+                namespace="blogapp-dev",
+                endpoint="management",
+                job="api-gateway-server"
+              }
+            )
+            or
+            absent(
+              up{
+                namespace="blogapp-dev",
+                endpoint="management",
+                job="userauthservice"
+              }
+            )
+            or
+            absent(
+              up{
+                namespace="blogapp-dev",
+                endpoint="management",
+                job="postservice"
+              }
+            )
+            or
+            absent(
+              up{
+                namespace="blogapp-dev",
+                endpoint="management",
+                job="commentservice"
+              }
+            )
+          for: 2m
+          labels:
+            severity: warning
+            environment: dev
+          annotations:
+            summary: "Metrics unavailable for {{ $labels.job }}"
+            description: >-
+              Prometheus has been unable to collect metrics from
+              any discovered target, or has no target, for
+              {{ $labels.job }} in namespace {{ $labels.namespace }}
+              for at least two minutes.
