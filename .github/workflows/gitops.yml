@@ -55,6 +55,13 @@ jobs:
             --set chartMode=app > "$RUNNER_TEMP/rendered/app.yaml"
           test -s "$RUNNER_TEMP/rendered/app.yaml"
 
+      - name: Render monitoring configuration
+        shell: bash
+        run: |
+          kubectl kustomize platform/manifests/dev/monitoring \
+            > "$RUNNER_TEMP/rendered/monitoring.yaml"
+          test -s "$RUNNER_TEMP/rendered/monitoring.yaml"
+
       - name: Upload rendered manifests
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
@@ -76,6 +83,13 @@ jobs:
           python ci/rollout-pods.py \
             "$RUNNER_TEMP/rendered/app.yaml" \
             "$RUNNER_TEMP/rendered/rollout-pods.yaml"
+
+      - name: Validate exported dashboard
+        shell: bash
+        run: |
+          python ci/validate-dashboard.py \
+            platform/manifests/dev/monitoring/blogapp-overview.json \
+            "$RUNNER_TEMP/rendered/monitoring.yaml"
 
       - name: Scan Kubernetes manifests
         shell: bash
