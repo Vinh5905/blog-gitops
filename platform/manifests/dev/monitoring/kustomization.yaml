@@ -4,6 +4,7 @@ namespace: monitoring
 resources:
   - blogapp-alerts.yaml
   - grafana-datasource-configmap.yaml
+  - tempo-datasource-configmap.yaml
 
 configMapGenerator:
   - name: blogapp-grafana-dashboard
