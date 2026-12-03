@@ -3,6 +3,7 @@ kind: Kustomization
 namespace: monitoring
 resources:
   - blogapp-alerts.yaml
+  - grafana-datasource-configmap.yaml
 
 configMapGenerator:
   - name: blogapp-grafana-dashboard
