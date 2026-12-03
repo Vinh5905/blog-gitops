@@ -1,0 +1,75 @@
+# Auto-sync cho nền tảng dev
+
+Cập nhật 02/12/2026. [PR #9](https://github.com/Vinh5905/blog-gitops/pull/9), head `eeb9df475388b9676431587081a7ce744b1b4977`, đã qua review/CI và được người vận hành merge thành SHA `046ec22cf6eac1d3e1eea3f9e72903279dd3eb6e`. Người vận hành đã bootstrap root, xác nhận bảy Application có enabled true/selfHeal true/prune false và monitoring vẫn manual. Sau khi cập nhật AppProject còn thiếu, namespaces đã Synced/Healthy; monitoring OutOfSync/Missing đúng trạng thái chưa triển khai. Chặng bật auto-sync đã hoàn tất theo bằng chứng hiện có.
+
+## Thứ tự công việc
+
+Sau khi nghiệm thu kubelet CSR approver, chặng kế tiếp là auto-sync cho root và các Application nền tảng đã nghiệm thu. Monitoring tiếp tục manual trong khi chuẩn bị. Chưa chuyển sang triển khai monitoring trước khi hoàn tất chặng policy này.
+
+## Phạm vi dự kiến
+
+- `bootstrap/dev/root-application.yml`: platform-root-dev.
+- `platform/applications/dev/platform-certificates-dev.yml`.
+- `platform/applications/dev/platform-ingress-dev.yml`.
+- `platform/applications/dev/platform-metrics-dev.yml`.
+- `platform/applications/dev/platform-namespaces-dev.yml`.
+- `platform/applications/dev/platform-rollouts-dev.yml`.
+- `platform/applications/dev/platform-storage-dev.yml`.
+
+Thêm `spec.syncPolicy.automated` với enabled true, selfHeal true, prune false. Giữ nguyên syncOptions hiện có: ingress CreateNamespace=true, rollouts CreateNamespace=true và ServerSideApply=true. Không thay chart version, IAM role, storage class hoặc cấu hình workload.
+
+`platform-monitoring-dev.yml` giữ policy manual và các syncOptions ServerSideApply/RespectIgnoreDifferences. Root auto-sync cập nhật định nghĩa Application monitoring trong Git, nhưng Application con vẫn cần manual sync để triển khai workload của nó.
+
+## Bootstrap policy của root
+
+Root theo dõi `platform/applications/dev`, không theo dõi file định nghĩa chính nó trong `bootstrap/dev`. Sau merge, phải apply lại root manifest từ SHA đã merge một lần để bật policy root. Từ đó root tự áp dụng policy của các Application con trong phạm vi trên. AppProject mới vẫn cần bootstrap riêng theo mô hình hiện tại.
+
+Webhook chỉ yêu cầu refresh; automated policy mới thực hiện sync khi OutOfSync. Promote của blue-green vẫn manual theo cấu hình Rollout. Terraform/Ansible không nằm trong luồng auto-sync này.
+
+## Kiểm tra sau khi người vận hành thêm code
+
+Review diff đúng bảy manifest, giữ thay đổi dở `charts/blogapp/values.yaml` và docs local ngoài commit source. Sau PR/CI/merge và bootstrap root, đối chiếu live policy enabled/selfHeal/prune của root và sáu Application; xác nhận monitoring vẫn manual. Không ghi nhận đã bật live chỉ dựa vào code.
+
+## Review lần thêm code đầu tiên
+
+- Người vận hành đã tạo nhánh `feat/platform-auto-sync`. Index có sáu manifest thay đổi, chưa đủ bảy file trong phạm vi.
+- YAML đã parse thành công, không có key trùng hoặc syncPolicy đặt ngoài spec. Sáu Application đã thêm đúng enabled true/selfHeal true/prune false; ingress còn giữ CreateNamespace=true.
+- `platform-rollouts-dev.yml` chưa thêm automated; vẫn chỉ có syncOptions CreateNamespace=true và ServerSideApply=true. Cần người vận hành bổ sung.
+- `git diff --cached --check` báo trailing whitespace tại dòng 53 của `platform-certificates-dev.yml`. Chuỗi lệnh có && dừng ở bước này; chưa coi là đã commit/push thành công.
+- Monitoring vẫn manual. Thay đổi dở `charts/blogapp/values.yaml` chưa staged; docs local cũng chưa staged. Chỉ hướng dẫn sửa, không tự sửa manifest source.
+
+## Review sau khi sửa và push
+
+- Đã đủ đúng bảy manifest trên nhánh feat/platform-auto-sync; remote head trùng local head `eeb9df475388b9676431587081a7ce744b1b4977`, ahead main một commit và không behind tại thời điểm mở PR.
+- Parse YAML từ commit bằng loader bắt key trùng: thành công. Tất cả bảy Application có enabled true/selfHeal true/prune false dưới spec.syncPolicy.
+- So sánh cấu trúc YAML với main sau khi bỏ phần automated mới thêm: không có thay đổi khác. SyncOptions, chart versions, namespace, IAM và cấu hình workload được giữ nguyên; monitoring vẫn manual.
+- `git diff origin/main...HEAD --check` thành công. Thay đổi dở chart values và docs local không nằm trong PR.
+- [GitOps CI run 46734838102](https://github.com/Vinh5905/blog-gitops/actions/runs/46734838102) hoàn tất thành công, Helm render gate pass trên đúng head. Không có finding cần sửa trong review phạm vi policy. Sau review, PR đã merge thành SHA nêu trên; chưa ghi nhận apply root hoặc sync trong cluster.
+
+## Kích hoạt sau merge
+
+Đã đọc lại root, sáu Application nền tảng và monitoring từ GitHub tại SHA `046ec22cf6eac1d3e1eea3f9e72903279dd3eb6e`: bảy policy automated đúng, monitoring vẫn manual. Hướng dẫn người vận hành apply root từ raw URL pin SHA này trên control plane. Sau đó chỉ chờ operation của root tới SHA mới và Succeeded, không gửi operation sync thủ công để nghiệm thu root tự reconcile. Bước xác nhận cuối là bảng live policy/health của tám Application; đang chờ output thực tế.
+
+## Kết quả live và thiếu AppProject bootstrap
+
+- Output người vận hành xác nhận root, certificates, ingress, metrics, namespaces, rollouts, storage đều AUTO true/SELFHEAL true/PRUNE false. Root và năm Application con Synced/Healthy; namespaces OutOfSync/Healthy. Monitoring không có automated policy, Unknown/Unknown.
+- Read-only SSM Command `b63043cb-d81f-4c8f-b4ac-dfdf40eff9b9`, Success/rc=0, xác nhận namespaces đã thực sự tạo operation với initiatedBy.automated=true tới SHA merge, nhưng đang retry vì Namespace monitoring không được project platform-dev cho phép.
+- Live platform-dev chỉ whitelist Namespace blogapp-dev; file trong Git đã có thêm monitoring. Live monitoring-dev AppProject chưa tồn tại; monitoring Application có InvalidSpecError: Application referencing project monitoring-dev which does not exist.
+- Đây là thiếu cập nhật bootstrap AppProject, không phải auto-sync tắt hoặc monitoring Unknown do manual. Root chỉ theo dõi platform/applications/dev, không theo dõi projects.
+- Đang hướng dẫn người vận hành apply hai file projects/platform-dev.yml và projects/monitoring-dev.yml từ SHA merge, rồi refresh và kiểm tra lại. Chưa apply từ agent, chưa ghi nhận hai Project đã được cập nhật. Giữ monitoring workload manual; chưa nghiệm thu namespaces sync thành công sau khi sửa quyền.
+
+Kết quả tiếp theo do người vận hành cung cấp: platform-namespaces-dev Synced/Healthy, platform-monitoring-dev OutOfSync/Missing. Lỗi quyền Namespace và thiếu monitoring Project đã được xử lý theo hướng dẫn; monitoring vẫn manual. Không còn coi trạng thái Unknown/Unknown trước đó là kết quả hiện tại. Chưa cài monitoring workload hoặc thực hiện thử nghiệm drift riêng cho self-heal.
+
+## Điểm tiếp tục monitoring
+
+Đọc AWS xác nhận ASG 1b min 1/desired 1/max 2 và chỉ còn worker gốc i-004b4a51a3a53758e trong nhóm. Rule SG TCP 9100 cho node-exporter hiện chưa có trên worker/control plane. File local infra terraform/environments/dev/foundation/monitoring-sg.tf đã có đúng hai egress và hai ingress theo SG nhưng còn untracked; cần đưa qua PR/CI/plan trước apply. Grafana chart tham chiếu Secret monitoring-grafana-admin trong namespace monitoring; việc chuẩn bị Secret và triển khai stack là các bước tiếp theo, chưa ghi nhận đã hoàn thành.
+
+Tiến độ tiếp theo: người vận hành đã commit/push monitoring-sg.tf trên nhánh feat/monitoring-node-exporter-access, head `2ad59ecc37b8b7fc734f62006c80c396d362e634`. Đã mở [infra PR #12](https://github.com/Vinh5905/blog-infra/pull/12), đúng một file và không kèm thay đổi dở khác. Review xác nhận hai target SG worker/control plane, mỗi target có một worker egress và một ingress nhận từ worker, chỉ TCP 9100 và không dùng CIDR public. Fmt check, diff whitespace và Terraform validate của foundation đã đạt (validate cần chạy ngoài sandbox do provider không phản hồi trong sandbox). Ba gate Terraform/Ansible/Checkov đang chạy; chưa plan/apply thay đổi.
+
+Kết quả CI cuối trên đúng head: Terraform validation gate ([run 46737667702](https://github.com/Vinh5905/blog-infra/actions/runs/46737667702)), Ansible syntax gate ([run 46737667569](https://github.com/Vinh5905/blog-infra/actions/runs/46737667569)) và Checkov Terraform gate ([run 46737667706](https://github.com/Vinh5905/blog-infra/actions/runs/46737667706)) đều success. PR mergeable/clean; không có finding cần sửa trong phạm vi bốn rule. Chưa merge, chưa plan/apply; tiếp theo chờ người vận hành merge rồi review saved plan foundation.
+
+Đã xác nhận qua GitHub API: infra PR #12 được merge thành `6b60a2757bcb6c130694fbc6931670f0fac8e46d`, main trỏ đúng SHA này. Đọc metadata backend local xác nhận S3 bucket blogapp-dev-tfstate-947856326077-ap-southeast-1, key dev/foundation.tfstate, region ap-southeast-1, encrypt/use_lockfile true và allowed_account_ids chỉ 947856326077. File dev.tfvars foundation đã tồn tại với account/region/AZ/domain/RDS inputs. Đang hướng dẫn người vận hành fast-forward nhánh hiện tại, dùng profile blogapp-dev và tạo full saved plan foundation monitoring-node-exporter.tfplan; kỳ vọng bốn rule add, chưa coi là đã có plan hoặc đã apply.
+
+Người vận hành đã tạo saved plan, báo 4 add/0 change/0 destroy. Review trực tiếp JSON của monitoring-node-exporter.tfplan xác nhận đúng bốn managed-resource creates, TCP 9100, không có IPv4/IPv6 CIDR; egress từ worker SG sg-07fac96f4676e2884 tới chính nó/control-plane SG sg-09b8fc74703b2d07d và ingress tương ứng từ worker SG. Variables đúng account 947856326077, region ap-southeast-1. SHA256 plan `f66a3af013a5ee34ce279f0a219eb3b8bf7840bc58d7b73fc261afa322e459d6`. Đã review đạt, đang hướng dẫn apply đúng saved plan; chưa ghi nhận apply hoàn tất.
+
+Người vận hành đã cung cấp Apply complete: 4 added, 0 changed, 0 destroyed. Phần rule mạng monitoring đã apply theo bằng chứng này. Chuyển sang [triển khai monitoring](monitoring-dev.md): chuẩn bị bootstrap Secret Grafana, sync chart rồi kiểm Pod/PVC/targets; monitoring vẫn manual.
