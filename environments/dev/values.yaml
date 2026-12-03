@@ -11,3 +11,5 @@ ingress:
 corsAllowedOrigins:
   - https://dev.blogapp.todicode.tech
   - http://127.0.0.1:18080
+monitoring:
+  enabled: true
