@@ -1,0 +1,404 @@
+# Triển khai monitoring dev
+
+Cập nhật 02/12/2026. Chặng auto-sync nền tảng đã hoàn tất; monitoring tiếp tục manual trong khi triển khai.
+
+## Đầu ra phục vụ vận hành và hồ sơ dự án
+
+Theo yêu cầu tiếp tục ngày 02/12, triển khai theo các chặng có tiêu chí nghiệm thu:
+
+1. Nền metrics: stack chạy qua GitOps, Pod Ready/PVC Bound, targets kubelet/node-exporter/kube-state-metrics UP; truy cập dashboard qua đường quản trị, dữ liệu còn sau khi tạo lại Pod sử dụng PVC.
+2. Metrics ứng dụng: expose/scrape endpoint nội bộ, dashboard RED (request rate, error rate, latency với histogram phù hợp), JVM và connection pool; dashboard JSON được quản lý trong Git. Dashboard cluster theo tài nguyên và áp lực sử dụng.
+3. Alert có thể xử lý: chọn một số triệu chứng như service mất khả dụng, lỗi HTTP tăng, latency tăng hoặc PVC gần đầy; rule có thời gian for, severity, service/environment, dashboard và runbook; nghiệm thu cả firing, thông báo nhận được và resolved. Ngưỡng ban đầu phải được giải thích/điều chỉnh theo tải demo, không coi là SLO đã đo.
+4. Log/trace: Alloy thu log tới Loki và nhận OTLP gửi Tempo, Java instrumentation/context propagation và correlation trace ID; nghiệm thu một request gateway-backend-database và tra log theo trace ID. Alloy không tự tạo span ứng dụng khi chưa instrument.
+5. Hồ sơ: cấu hình/chart versions trong Git, bằng chứng targets/dashboards/alert/correlation và runbook cho một sự cố có kiểm soát. Chỉ ghi kết quả đã chứng minh vào CV, chưa gọi mô hình dev một replica/control plane đơn là HA production.
+
+Đối chiếu: https://prometheus.io/docs/practices/instrumentation/ ; https://prometheus.io/docs/practices/alerting/ ; https://grafana.com/docs/grafana/latest/visualizations/dashboards/build-dashboards/best-practices/
+
+Kiểm tra AWS đầu chặng tiếp tục xác nhận hai EC2 cố định và RDS vẫn stopped, hai ASG min/desired 0 và trống, không suspended process. Đang hướng dẫn người vận hành bật lại bằng CLI; chưa có thao tác start hoặc sửa source từ agent trong lượt hướng dẫn này.
+
+Sau khi người vận hành bật lại: đã xác nhận RDS available, EC2 cố định running/SSM Online, hai ASG min/desired 1 và worker mới ở 10.10.10.239/10.10.11.241 InService. Cả ba Node Ready, Calico Ready, client/serving CSR của hai worker tự approved/issued, hai ALB targets healthy. Snapshot gần nhất vẫn có Argo và một số backend đang khởi động, EBS CSI controller 0/2; chờ các thành phần này Ready trước khi sync monitoring. App health cache từ trước lần tắt chưa phải bằng chứng phục hồi workload. Agent chỉ kiểm tra trạng thái và cập nhật docs, không thay source hoặc tự sync monitoring.
+
+## Phần đã sẵn sàng
+
+- GitOps Application platform-monitoring-dev, project monitoring-dev, chart kube-prometheus-stack 94.2.2, release monitoring, namespace monitoring.
+- Project đã bootstrap, namespace đã được platform-namespaces-dev tạo và Synced/Healthy. Application monitoring hiện OutOfSync/Missing.
+- Infra PR #12 đã merge SHA 6b60a2757bcb6c130694fbc6931670f0fac8e46d. Saved plan được review đúng bốn rule SG TCP 9100 nội bộ. Người vận hành đã cung cấp Apply complete: 4 added, 0 changed, 0 destroyed.
+- Read-only SSM check 6f966522-0c0d-4c8d-b628-acf189e6cbc5 Success/rc=0: namespace monitoring Active, StorageClass gp3 dùng ebs.csi.aws.com, WaitForFirstConsumer, reclaim Delete. Secret monitoring-grafana-admin chưa tồn tại.
+- Đã tải và render chart bằng đúng values local, include CRDs và skip tests; Helm thành công, 116 resources, 10 CRDs. Đối chiếu loại/tên tài nguyên cluster và namespace với project: không có lỗi phạm vi. Chỉ kiểm tra cấu trúc render, chưa phải server-side validation trên cluster.
+- Chart tải từ release chính thức có SHA256 2bf503ea4e5539ad04b86e179ccefe072374b8bb1a906c488f0393219fe0728e. Trình đọc UTF-8/BaseLoader được dùng để tránh khác biệt YAML 1.1 khi đọc CRD enum chứa dấu bằng; không sửa source để render.
+
+## Secret quản trị Grafana
+
+Deployment render tham chiếu Secret monitoring-grafana-admin, hai key admin-user và admin-password. Đây là credential bootstrap do người vận hành quản lý, bên ngoài Helm release; không dùng mặc định admin/admin. Hướng dẫn tạo Secret qua Python getpass đọc ẩn từ terminal trong session SSM control plane, gửi JSON stringData tới kubectl create -f - qua stdin; không đưa mật khẩu vào tham số command hoặc log. Agent chưa đọc, tạo hoặc thay mật khẩu.
+
+## Script bootstrap trong Git
+
+Người vận hành đã push .gitattributes, scripts/bootstrap-grafana-secret.py và scripts/deploy-monitoring-dev.sh, head f90250ba292cc7f0273e0d8616f9c361f74bd6be. Đã mở [PR #10](https://github.com/Vinh5905/blog-gitops/pull/10), chỉ đúng ba file; thay đổi dở chart values/docs không nằm trong PR.
+
+Python AST, bash -n, committed shell LF và diff whitespace đều đạt. [CI run 46913582662](https://github.com/Vinh5905/blog-gitops/actions/runs/46913582662) Helm render gate success trên đúng head; gate này không kiểm thử hành vi rerun script triển khai.
+
+Finding P2 của phiên bản đầu đã được người vận hành sửa và push thành head `f1ea1c6d2e8aee803115698e2315e852d0e47efd`: script thêm run ID vào operation.info, chờ status.operationState.operation.info[0].value trùng ID, rồi mới chờ phase Succeeded. Đã đối chiếu schema Argo CD v3.6.1 xác nhận Operation.Info và OperationState.Operation được hỗ trợ. Review commit mới xác nhận thứ tự chờ đúng, Python AST/bash syntax/committed LF/whitespace pass và vẫn chỉ có ba file trong PR.
+
+[CI run 46915343477](https://github.com/Vinh5905/blog-gitops/actions/runs/46915343477) Helm render gate success trên head đã sửa; PR #10 mergeable/clean, không còn finding cần sửa trong phạm vi review. CI này không kiểm thử tương tác nhập mật khẩu hoặc operation transition thật. Chưa merge PR, chưa chạy bootstrap/sync monitoring; agent chỉ review và cập nhật docs, không sửa manifest/script source hoặc tạo credential.
+
+Đã xác nhận PR #10 merge thành SHA `bcbb2ed0788faf0287b1518fefc35ae68406c511`, main trỏ đúng SHA này tại lần kiểm tra. Chưa chạy bootstrap/deploy monitoring.
+
+## RBAC và security context của chart đã kiểm tra
+
+Render lại chart 94.2.2 với values hiện có, kiểm tra tài nguyên được sinh, chưa coi là cấu hình live:
+
+- AppProject monitoring-dev giới hạn repo chart, destinations monitoring/kube-system và các kind cluster được phép. Đây là quyền Argo triển khai, tách biệt RBAC của Pod.
+- Chart tạo ServiceAccount, ClusterRole/ClusterRoleBinding cho Prometheus, Operator, kube-state-metrics, Grafana sidecar và admission hooks; admission có thêm Role/RoleBinding. Các binding được kiểm tra trỏ role của monitoring, không bind cluster-admin.
+- Prometheus có get/list/watch tài nguyên discovery và get metrics; Operator có quyền ghi StatefulSet/config/Secret phục vụ reconcile. Kube-state-metrics đọc nhiều loại tài nguyên, bao gồm list/watch Secrets trong mặc định chart. Không mô tả toàn stack là chỉ có quyền đọc metrics.
+- Grafana hiện được cấp ClusterRole get/list/watch ConfigMap và Secret qua sidecar. Đây là quyền rộng toàn cluster; dự kiến thu hẹp về namespace monitoring trong bước cấu hình, chưa sửa source hoặc áp dụng thay đổi này. Đã kiểm tra dependency values hỗ trợ rbac.namespaced và sidecar dashboards/datasources searchNamespace/resource.
+- Grafana chạy non-root UID/GID/fsGroup 472; container Grafana và hai sidecar có allowPrivilegeEscalation false, drop ALL, readOnlyRootFilesystem true, RuntimeDefault; initChownData tắt nên không có init container chown root trong render hiện tại.
+- Operator và kube-state-metrics chạy non-root UID/GID 65534, drop ALL, không privilege escalation, root filesystem read-only. Prometheus và Alertmanager CR có Pod security context non-root UID 1000, group/fsGroup 2000, RuntimeDefault; container thực tế do Operator tạo cần đối chiếu sau deploy.
+- node-exporter là ngoại lệ thu thập host: hostNetwork/hostPID true và mount host /proc,/sys,/; vẫn non-root 65534, drop ALL, allowPrivilegeEscalation false, readOnlyRootFilesystem true, RuntimeDefault, automount token false. Không áp cùng một restricted PodSecurity profile cho mọi exporter mà bỏ qua nhu cầu quan sát host.
+
+## Trình tự triển khai tiếp theo
+
+1. Người vận hành đặt và lưu mật khẩu quản trị, tạo Secret trên namespace monitoring.
+2. Full sync platform-monitoring-dev với chart revision 94.2.2 để chạy cả admission hooks và cài CRDs/operator/workloads.
+3. Chờ operation Succeeded, kiểm tra Pod/PVC; kỳ vọng Grafana PVC 2Gi, Prometheus 10Gi và Alertmanager 2Gi được provision qua EBS CSI theo scheduling của từng Pod.
+4. Kiểm tra Prometheus targets, mở Grafana qua đường quản trị và xác nhận dashboards trước khi bật auto-sync monitoring. Tiếp theo mới thêm scrape metrics ứng dụng, alert, Loki/Tempo/Alloy theo kế hoạch chung.
+
+## Dashboard qua tên miền HTTPS
+
+Người vận hành muốn dashboard có tên miền như ví dụ Argo CD của giảng viên. Đề xuất cho dev: argocd.dev.blogapp.todicode.tech và grafana.dev.blogapp.todicode.tech. Đây là tên dự kiến, chưa tạo DNS/certificate/Ingress.
+
+Tái sử dụng ALB HTTPS hiện có -> Traefik NodePort 30080 -> Service theo Host/Ingress. Cần DNS trỏ đúng ALB, ACM certificate bao phủ từng hostname, Ingress đúng service và login/quyền truy cập. Terraform hiện chỉ cấp certificate cho app_domain_name dev.blogapp.todicode.tech; certificate đó không tự bao phủ hai hostname mới. Có thể bổ sung certificate/SAN trên listener hiện có theo thiết kế được review.
+
+Hiện Argo ingress trong blog-infra chỉ expose Exact /api/webhook trên dev.blogapp.todicode.tech, chưa expose UI qua hostname riêng. Thay đổi Argo do Ansible/Helm values infra sở hữu; Grafana ingress do GitOps monitoring values sở hữu; DNS/certificate/ALB do infra hoặc chủ DNS thực hiện. Giữ endpoint webhook hiện hành hoạt động khi thêm UI route.
+
+Sau khi stack Ready và targets/dashboards được kiểm tra nội bộ, hoàn thiện truy cập HTTPS Argo/Grafana, xác nhận login và quyền Viewer cho người xem phù hợp. Prometheus/Alertmanager giữ đường quản trị nội bộ qua SSM, không đưa mọi UI ra public mặc định. Chưa bật SSO hoặc ghi nhận domain mới đã truy cập thành công.
+
+Chưa ghi nhận Secret đã được tạo hoặc stack đã được sync/Ready. Việc restore PVC, renewal CSR tới hạn và mọi tình huống failover không được suy ra từ kết quả render chart.
+
+## Tạm nghỉ và tắt dev
+
+Người vận hành yêu cầu tắt dev trước khi chạy bước Secret/sync monitoring. Kiểm kê trước shutdown không có monitoring Pod hoặc VolumeAttachment; lần kiểm tra metadata Secret vẫn chưa có monitoring-grafana-admin. Hai worker đã được drain/thu hồi, cả hai ASG min/desired về 0 và trống; EC2 control plane/automation cùng RDS đã được xác nhận stopped. Khi bật lại, tiếp tục từ bước tạo bootstrap Secret Grafana; chưa đánh dấu monitoring đã deploy. Chi tiết ở docs/dev-power-state.md trong repo blog-infra.
+
+## Bước hướng dẫn sau merge bootstrap
+
+Đã đối chiếu remote main vẫn là bcbb2ed0788faf0287b1518fefc35ae68406c511. Hướng dẫn người vận hành bổ sung grafana.rbac.namespaced=true, sidecar dashboards/datasources searchNamespace=monitoring và resource=configmap trước khi deploy. Mục tiêu thu hẹp quyền sidecar về namespace monitoring; không khẳng định Role không còn quyền Secret vì template RBAC của chart vẫn có thể cấp quyền ConfigMap/Secret trong namespace đó. Chưa sửa manifest, chưa commit/push thay người vận hành, chưa chạy bootstrap/sync hoặc tạo credential. Sau khi thay đổi được review/merge mới chạy hai script bootstrap từ commit đã merge trên control plane.
+
+## Review PR #11: phạm vi Grafana
+
+Người vận hành push head 9474d8a6dddecdc84f437a96af6c7589f30e7d2c. Đã mở https://github.com/Vinh5905/blog-gitops/pull/11, chỉ một manifest monitoring. Render chart chính thức 94.2.2 (SHA256 đã đối chiếu) xác nhận Grafana chỉ còn Role/RoleBinding monitoring, không còn ClusterRole/ClusterRoleBinding tương ứng. Finding cần sửa trước merge: hai key resources: configmap phải là resource: configmap. Phiên bản push vẫn sinh RESOURCE=both; render bản sửa trong bộ nhớ sinh RESOURCE=configmap cho cả hai sidecar, NAMESPACE=monitoring. Không sửa source, không sync cluster; hướng dẫn người vận hành sửa hai key rồi commit/push vào cùng PR.
+
+## PR #11 đã sửa và review đạt
+
+Head mới a4661ad01d046cfbe97e0d88a9faf084caaa127b khớp remote PR. Cả hai key đã sửa thành resource: configmap. Render lại chart chính thức 94.2.2 với committed values: 116 resources; cả hai sidecar NAMESPACE=monitoring/RESOURCE=configmap; Grafana chỉ có Role/RoleBinding namespace monitoring, admin Secret references giữ nguyên. Role template vẫn có quyền ConfigMap/Secret nội bộ namespace; không diễn giải resource=configmap là xóa quyền Secret khỏi Role. Diff whitespace pass. Helm render gate https://github.com/Vinh5905/blog-gitops/actions/runs/46921101772/job/143602469374 success; PR open, mergeable/clean, chỉ một file. Không còn finding cần sửa trong phạm vi thay đổi. Đã cập nhật mô tả PR, chưa merge hoặc deploy; chờ người vận hành merge để hướng dẫn bootstrap/sync.
+
+## PR #11 đã merge, hướng dẫn deploy
+
+Đã kiểm tra GitHub: PR #11 merged, main/merge SHA 8115890b381b339d00f69d7bd2d08ceb28b59d58. Hai script bootstrap/deploy trên commit này có blob khớp phiên bản đã review. Hướng dẫn người vận hành mở SSM trực tiếp control plane, chờ root auto-sync cập nhật grafana.rbac.namespaced=true và hai sidecar resource=configmap trong Application, tải hai script từ commit cố định vào cùng mktemp directory rồi chạy deploy-monitoring-dev.sh bằng sh. Script hỏi mật khẩu ẩn trực tiếp terminal (tối thiểu 12 ký tự) nếu Secret chưa tồn tại, giữ Secret nếu đã có; sync chart và in App/Pods/PVC. Chưa có kết quả chạy thực tế, chưa đánh dấu deployed/Ready, agent chưa tạo credential hoặc mutate cluster trong lượt này.
+
+## Sự cố sync CRD khi chạy script lần đầu
+
+Read-only SSM 900e84c0-0588-4954-af85-9f2d1682d5dd xác nhận monitoring sync Failed do CRD metadata.annotations vượt 262144 bytes; Prometheus/Alertmanager CR không tạo được vì CRD thiếu. Grafana 3/3 Ready, PVC 2Gi Bound; operator/KSM/3 node-exporters Ready, Secret admin tồn tại (chỉ đọc tên, không đọc giá trị). Script vẫn chờ phase Succeeded với timeout 600s dù operation Failed.
+
+SSM 011e8c2d-6c10-4a72-9c5d-db961f677dea xác nhận spec.syncPolicy.syncOptions có ServerSideApply=true/RespectIgnoreDifferences=true, nhưng status.operationState.operation.sync là {}. Đối chiếu code Argo v3.6.1 controller/sync.go cho thấy controller dùng syncOp.SyncOptions để bật SSA/RespectIgnoreDifferences; patch operation.sync:{} trong script không truyền options của Application. Đây là lỗi script hướng dẫn, không phải cần xóa CRD/PVC hoặc tạo lại mật khẩu. Hướng dẫn dừng lệnh wait bằng Ctrl+C rồi gửi operation mới có đầy đủ syncOptions và run ID. Cần lưu bản sửa payload script vào repo, đồng thời cải thiện wait để báo lỗi sớm khi phase Failed/Error. Không tự sửa source hoặc gửi operation thay người vận hành.
+
+Nguồn đối chiếu: https://github.com/argoproj/argo-cd/blob/v3.6.1/controller/sync.go ; https://argo-cd.readthedocs.io/en/stable/user-guide/sync-options/#server-side-apply . Chưa kiểm chứng recovery thành công, không khẳng định stack monitoring đã hoàn tất.
+
+## Operator chưa tạo StatefulSet sau khi CRD được sửa
+
+SSM read-only a863bcc5-9526-4217-9e27-721e1d01953b: cả 10 monitoring CRD Established=True; Prometheus và Alertmanager CR đã tồn tại, paused=false, chưa có conditions/StatefulSet/Pod tương ứng. Operator 1/1 Ready nhưng log có nhiều TLS handshake errors; không lấy riêng các dòng TLS để kết luận nguyên nhân.
+
+SSM 00545129-7d56-477e-8b51-9ba5c435c21a lấy log khởi động đã lọc xác nhận khi Operator start, API resources prometheuses/prometheusagents/alertmanagers/thanosrulers/scrapeconfigs chưa installed; chỉ thấy kubelet_endpoints controller start. Đây là trạng thái deploy dở do sync CRD trước đó thất bại. Hướng dẫn người vận hành restart duy nhất deployment monitoring-kube-prometheus-operator sau khi CRD Established, chờ rollout và xem Pod/PVC/App. Chưa restart thay người vận hành, chưa đánh dấu recovery thành công; không xóa CRD/Secret/PVC và không thay TLS config theo suy đoán. Nếu còn lỗi sau restart tiếp tục đọc reconcile logs thay vì tăng timeout.
+
+## Workload đã Ready, operation trước vẫn Failed
+
+Người vận hành restart Operator thành công. Output xác nhận 8 Pod monitoring Ready, cả ba PVC Bound (Grafana 2Gi, Prometheus 10Gi, Alertmanager 2Gi). SSM read-only 1a7ad13f-5202-45ca-91c7-baa92bae409a xác nhận Application Synced/Healthy, không có conditions/current operation; operation trước finishedAt 2026-12-02T16:30:40Z Failed, trong khi health Healthy chuyển lúc 16:32:03Z. Hai resource Prometheus/Alertmanager đã serverside-applied/Synced nhưng operation ghi phase Failed trước khi workload phục hồi. Không thấy failed admission Job trong snapshot; chưa coi full sync hooks hoàn tất. Hướng dẫn full sync mới với hai syncOptions và run ID, chờ đúng operation mới rồi Succeeded để xác nhận cả chu kỳ/hook. Chưa gửi operation thay người vận hành, chưa khẳng định Prometheus targets UP hoặc dashboard dữ liệu đã nghiệm thu.
+
+## Nghiệm thu sync và targets nền metrics
+
+Người vận hành cung cấp platform-monitoring-dev Synced/Healthy/Succeeded, message successfully synced (no more tasks). Read-only SSM c059d8b3-c845-40e9-bca6-d1f35d831814 xác nhận Prometheus API success, 22/22 active targets UP, không có down target: apiserver 1, coredns 2, kube-state-metrics 1, kubelet 9, Grafana 1, Alertmanager 2, Operator 1, Prometheus 2, node-exporter 3. Kubelet 9 là các endpoint scrape trên 3 Node, không phải 9 Node. Các control-plane components bị disable theo values chưa được coi đã scrape.
+
+Grafana Service monitoring-grafana có ClusterIP 172.30.38.170 port 80 tại thời điểm kiểm tra. Hướng dẫn mở SSM port forwarding từ máy Windows qua control plane i-0d771914a601b65ce tới Service này, localPort 13000, truy cập http://127.0.0.1:13000 với admin/mật khẩu đã bootstrap; chưa đọc mật khẩu. Chưa tạo public domain, chưa xác nhận đăng nhập/dashboard hiển thị dữ liệu từ người vận hành. Còn bản sửa script truyền syncOptions cần được lưu/push/review trong repo; chưa kiểm tra commit mới. Các bước sau: xác nhận dashboard, persistent data khi tái tạo Pod, metrics ứng dụng/alerts, rồi logs/traces và domain theo kế hoạch.
+
+## Xác nhận dashboard Grafana từ người vận hành
+
+Người vận hành cung cấp ảnh truy cập http://127.0.0.1:13000, đã đăng nhập Grafana và mở Kubernetes / API server. Các biểu đồ Work Queue Latency, Memory, CPU usage và Goroutines hiển thị series của 10.10.10.15:6443. Xác nhận luồng Prometheus scrape -> datasource Grafana -> dashboard hoạt động cho API server. Phần thời gian trước khi scrape bắt đầu trống không phải bằng chứng lỗi. Đây là metrics Kubernetes API server, không phải api-gateway-server hoặc metrics nghiệp vụ BlogApp. Không suy ra toàn bộ dashboard/alerts/logs/traces hoặc persistence recovery đã nghiệm thu từ ảnh này. Bước xem tài nguyên ứng dụng: dashboard Compute Resources theo namespace blogapp-dev; metrics RED/JVM của backend cần cấu hình riêng theo kế hoạch. Bản sửa script truyền syncOptions vẫn cần commit/push/review, chưa ghi nhận đã merge.
+
+## Bước metrics ứng dụng sau dashboard Pod
+
+Ảnh người vận hành xác nhận Kubernetes / Compute Resources / Pod namespace blogapp-dev, Pod userauthservice, CPU usage có dữ liệu so với request 0.1 core. Không kết luận lỗi từ panel CPU Throttling No data; workload hiện không cấu hình CPU limit.
+
+Đã đọc AGENTS/source baseline và áp dụng skill java-springboot để chuẩn bị hướng dẫn. Ba backend đã có micrometer-registry-prometheus, management port 9090, exposure health/info/prometheus; security chain chỉ permit health nên scrape không JWT sẽ bị chặn. Gateway có Actuator nhưng chưa có Prometheus registry và exposure chưa gồm prometheus. JWT filters không chặn request thiếu token trước bước authorization. Hướng dẫn thay đổi source tối thiểu: permit đúng /actuator/prometheus trong ba backend, thêm registry cho gateway, thống nhất exposure + application tag + HTTP histogram ở bốn application.properties. Chưa sửa source, chưa build/test/publish/deploy, chưa có ServiceMonitor backend; bước tiếp theo cần metrics Service/Pod discovery, selector phù hợp blue-green, quyền AppProject và review/test trước phát hành. Không mở management port bằng public Ingress.
+
+Bản sửa deploy-monitoring-dev.sh truyền syncOptions đã có ở working tree GitOps nhưng chưa commit (git status xác nhận). Cải thiện fail-fast chờ operation và lưu bản sửa này vẫn là việc còn lại, không đánh dấu hoàn tất.
+
+## Review source metrics ngày 03/12
+
+Người vận hành đã thêm đúng 8 file trên feat/application-metrics: Gateway registry; 4 properties exposure/tag/histogram; 3 SecurityConfig permit exact prometheus endpoint trước anyRequest authenticated. XML/property/dependency checks và diff --check đạt; không sửa source thay người vận hành. Đã chạy verify.sh với PYTHON=python: 44 policy tests đạt, Gateway build success (1 context + 4 routes tests). Java mặc định 26 làm JaCoCo báo unsupported class file major version 70; userauthservice compile dừng vì thiếu Lombok-generated methods. Không suy ra đây là lỗi do metrics; chưa chạy lại với Java 17. Docker daemon không có nên chưa chạy Compose/smoke/HTTP metrics endpoint. Post/comment report sẵn trong target là kết quả cũ, không được tính cho lần này; verify đã dừng trước các module đó/frontend. Đã cập nhật source CHANGELOG factual/pending. Hướng dẫn commit/push source để PR CI dùng đúng Java 17; chưa mở PR khi nhánh chưa push, chưa publish/deploy images hoặc thêm ServiceMonitor. GitOps deploy script fix vẫn dirty/chưa commit, cần xử lý riêng.
+
+## PR source metrics #17
+
+Người vận hành push nhánh feat/application-metrics, head d0f90afaaba9b6bcb51d73eb758a2813e37c1976 khớp local HEAD. Đã mở https://github.com/Vinh5905/blog_app_microservices/pull/17 với đúng 9 file (8 source/config + CHANGELOG). Mô tả PR ghi rõ các kiểm tra local đạt và việc full verify bị chặn tại userauthservice trên Java 26, chưa có runtime HTTP metrics test. CI chưa xuất hiện check-runs ngay thời điểm tạo PR; đang theo dõi, chưa đánh dấu pass hoặc merge/publish/deploy.
+
+## CI PR #17 và finding frontend
+
+PR #17 vẫn open, head d0f90afaaba9b6bcb51d73eb758a2813e37c1976. Workflow pull_request chưa tạo run tại thời điểm kiểm tra. GitHub Status https://www.githubstatus.com/incidents/121bhnw0ptrb công bố Actions major outage/Webhooks delay. Đã dispatch đúng nhánh một lần, API 204, run 46932054700 kết thúc failure. Bốn Java verify JDK17, frontend test/build, Backend test gate, Gitleaks đều success. Sonar skip theo điều kiện manual feature branch, không dùng run này thay full PR checks. Trivy source gate fail tại Enforce Trivy policy; image scan/publish/GitOps PR bị skip.
+
+Đọc artifact trivy-source-46932054700-1: blog-client react-router 6.30.6 HIGH CVE-2026-139998 (route matching ReDoS); FixedVersion 7.18.3 hoặc 8.3.1. Đối chiếu advisory maintainer GHSA-x8j4-g9rr-8j87 và npm registry: react-router-dom 7.18.3 phụ thuộc đúng react-router 7.18.3, React>=18/Node>=20 tương thích baseline. Source hiện chỉ BrowserRouter/Routes/Route/Link/useNavigate, ba path tĩnh. Thử npm install --save-exact react-router-dom@7.18.3 trong bản sao frontend tại TEMP (loại .env/node_modules/build/cache), npm test 2/2 pass, npm run build pass. Không sửa package.json/lock trong repo, chưa coi scan bản vá đã đạt. Hướng dẫn người vận hành copy lệnh nâng dependency + test/build + commit package files và CHANGELOG vào cùng nhánh; chưa merge PR. Đã cập nhật mô tả PR và source changelog factual/pending, không thêm suppression hoặc nới scan policy.
+
+## Review commit 4977606 và bản vá đầy đủ React Router
+
+Head PR #17 khớp 4977606420f2bf2084b793bfd6803d82d0ad40cb, manifest/lock cùng react-router-dom/react-router 7.18.3, loại @remix-run/router cũ, thêm cookie/set-cookie-parser đúng dependency. Npm ci/test 2/2/build trên repo thực tế pass, source file không bị sửa bởi agent. Đã dispatch đúng nhánh một lần cho head mới, run 46932873820: bốn Java verify/frontend/Backend test gate/Gitleaks success; Trivy source fail, image scan skip, Sonar manual skip. Pull_request run cũ 46932399232 cho head d0f90af xuất hiện trễ trong thời gian GitHub Actions/Webhooks outage; không tính run cũ cho head mới.
+
+Artifact source của run mới hết CVE-2026-139998, nhưng React Router 7.18.3 còn HIGH CVE-2026-139995/139996 (FixedVersion 7.18.5 hoặc 8.5.1) và MEDIUM139994. Bản 7.18.3 đề xuất trước chưa đủ. Đã đối chiếu cả hai advisory maintainer và npm registry, chọn latest stable v7 tại thời điểm kiểm tra 7.18.7 (React>=18, Node>=20). Trong fixture TEMP, nâng đúng 7.18.7: 2 tests pass, build pass. Tải Trivy Windows 0.74.0 từ release chính thức, kiểm checksum zip 94c40e0696e4b907a74b7b2e1438d5d72ebaca83115817407f568a002d520842; quét frontend fixture với config repo, include-dev-deps/list-all-pkgs, empty ignore, loại node_modules/build: scan liệt kê router/dom 7.18.7, 0 HIGH/CRITICAL, 2 MEDIUM. Đây chỉ là frontend fixture scan, không thay full repo/image CI. Chưa sửa package.json/lock trong source. Đã sửa tiêu đề/mô tả PR theo scope metrics + router, cập nhật source CHANGELOG; hướng dẫn người vận hành copy lệnh nâng 7.18.7/test/build/commit/push vào cùng PR. Chưa merge/publish/deploy, không nới policy/suppression.
+
+## Commit b188867 đã vá frontend, CI tự động còn chờ
+
+Head mới b1888672b3c28b4800dfd1dd1936c3e5feb0386a khớp remote PR #17. Chỉ thay version router/dom 7.18.3 -> 7.18.7 cùng lockfile/checksum và optional peer metadata, cộng CHANGELOG. Diff whitespace đạt; manifest/lock cùng 7.18.7. Đã chạy lại Trivy 0.74.0 trên blog-client trong repo thực tế, include dev dependencies, bỏ generated node_modules/build, config repo + empty ignore: router/dom được nhận diện 7.18.7, 0 HIGH/CRITICAL. Báo cáo nằm TEMP blogapp-trivy-review-b3u98s44/source-b188867.json. Test/build của cùng bản 7.18.7 đã đạt trong fixture lượt trước; chưa giả định CI toàn repo/image đạt từ scan frontend.
+
+Đã kiểm tra API PR và 20 Actions runs gần nhất nhiều lần: chưa có run cho head b188867 tại thời điểm đọc, PR open/mergeable nhưng blocked. Theo lựa chọn vừa giải thích cho người vận hành, không dispatch thêm workflow thủ công trên head này. Đã cập nhật mô tả PR theo final implementation metrics + router7.18.7 và giới hạn validation; chưa merge/publish/deploy. Full pull_request CI gồm Sonar/source/image scan còn là bước bắt buộc. GitHub incident 121bhnw0ptrb là bối cảnh sự cố Actions/Webhooks; chưa khẳng định nguyên nhân độc quyền cho từng event bị trễ.
+
+## Đối chiếu nghi ngờ bộ lọc docs
+
+Đã đọc lại backend-ci.yml và scripts/ci_changes.py. Workflow trigger pull_request -> main / push main / workflow_dispatch, không có paths-ignore hoặc paths filter ở trigger. Bộ lọc docs nằm trong job ci-changes sau khi workflow được tạo; Gitleaks và Classify CI inputs vẫn có job ngay cả khi chỉ docs. Gọi needs_ci với file diff origin/main..HEAD (11 file) trả true; diff HEAD^..HEAD gồm package manifests và docs trả true; docs-only false, riêng package.json hoặc lockfile đều true. Vì vậy bộ lọc docs không giải thích việc không có workflow run cho head mới.
+
+GitHub Status cập nhật 2026-12-02T17:38:15Z (03/12 00:38:15 Việt Nam): đang triển khai fix sự cố Actions/Webhooks; một số workflow vẫn có thể trễ hoặc không start. Đây là bằng chứng phía dịch vụ phù hợp hiện tượng; không khẳng định đã có trace nội bộ GitHub cho riêng event PR #17. Không sửa workflow hoặc bộ lọc, không dispatch run mới.
+
+## Đề xuất bảo vệ dashboard và Cloudflare (03/12, chưa triển khai)
+
+Người vận hành hỏi phương án bảo vệ Argo/Grafana, các lựa chọn ngoài Cloudflare Zero Trust và bổ sung WAF phục vụ đồ án/CV. Đây là nghiên cứu/đề xuất, chưa chốt tên miền hoặc quyền truy cập, không cho phép tự deploy hay đổi DNS/source. Tên miền công khai không đồng nghĩa anonymous access; có thể dùng identity proxy hoặc giữ toàn bộ đường truy cập riêng.
+
+Các lựa chọn: SSM port forwarding hiện dùng (không cần expose UI public, phù hợp đường quản trị dự phòng); VPN như Tailscale/WireGuard/AWS Client VPN nối private service; private ingress/internal LB cần SSM/VPN để vào; public HTTPS ingress với SSO/MFA/RBAC và giới hạn IP nếu phù hợp; Cloudflare Access + Tunnel để nhóm/giảng viên dùng browser theo identity. Tunnel là kết nối outbound, không tự thay Access/authentication; bật Access trước route publish và validate Access token để tránh bypass. Giữ quyền Argo/Grafana bên trong, tách quyền xem khỏi quyền sync/admin, không coi Access tự cấp quyền ứng dụng hay tự tạo SSO tích hợp hoàn chỉnh.
+
+Đề xuất cho dev: website public -> Cloudflare proxied DNS/WAF/rate limit -> ALB HTTPS hiện có -> Traefik -> app; dashboard -> Cloudflare Access -> Tunnel connector -> ClusterIP Argo/Grafana, tránh expose thêm UI trên ingress ALB public. Prometheus/Alertmanager giữ nội bộ, SSM làm đường quản trị dự phòng. Cần bảo vệ origin ALB khỏi đường truy cập vòng qua Cloudflare khi thêm WAF; chỉ thêm DNS proxy chưa chứng minh origin được khóa. Không mặc định dùng global AOP với ALB hoặc Tunnel: AOP cần origin enforcement phù hợp, global certificate dùng chung mọi account, và Tunnel không dùng AOP.
+
+Webhook hiện có Exact /api/webhook trên dev.blogapp.todicode.tech phải tiếp tục nhận GitHub events với HMAC secret. Giữ endpoint/hostname riêng cho webhook, không áp interactive Access login hoặc browser challenge. Nếu thiết kế Access ngoại lệ theo path thì giới hạn đúng endpoint; không bypass /api/* hoặc toàn Argo. Chưa thay URL webhook hoặc secret.
+
+Lộ trình đề xuất sau metrics ứng dụng/alerts/logs-traces: Access+Tunnel cho dashboard, sau đó WAF + rate limit có phạm vi cho public web, cuối cùng Turnstile signup nếu cần. Turnstile bắt buộc validate token ở backend. Cloudflare Free Managed Ruleset không tương đương full Managed/OWASP Ruleset; theo bảng hiện tại Free có 1 rate limiting rule. Cần kiểm tra quota/identity provider/MFA khi triển khai. Universal SSL trên full zone chỉ root+subdomain một cấp; hostname nhiều tầng dự kiến trước đây cần đối chiếu zone/chứng chỉ trước khi chọn, không giả định ACM origin cert giải quyết TLS edge.
+
+Bằng chứng phục vụ CV: identity được phép/không được phép, Viewer không có quyền sync/admin, kiểm tra bypass origin, WAF/rate-limit action và event tương ứng, policy/manifest/dashboard/runbook trong Git; chỉ ghi thành tích sau khi triển khai và nghiệm thu. Không giả định WAF events đầy đủ được export về Grafana trên gói Free. Không thêm công cụ chỉ để tăng danh sách.
+
+Nguồn: https://developers.cloudflare.com/cloudflare-one/setup/secure-private-apps/private-web-app/ ; https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/self-hosted-public-app/ ; https://developers.cloudflare.com/waf/ ; https://developers.cloudflare.com/waf/managed-rules/ ; https://developers.cloudflare.com/turnstile/get-started/server-side-validation/ ; https://argo-cd.readthedocs.io/en/stable/operator-manual/rbac/ ; https://argo-cd.readthedocs.io/en/stable/operator-manual/webhook/ ; https://tailscale.com/docs/kubernetes-operator ; https://docs.aws.amazon.com/vpn/latest/clientvpn-admin/what-is.html ; https://developers.cloudflare.com/ssl/edge-certificates/universal-ssl/enable-universal-ssl/ .
+
+## HPA/CA/backup vẫn là phạm vi dev cốt lõi
+
+Người vận hành nhắc lại HPA, Cluster Autoscaler và backup/restore. Đã đối chiếu lộ trình infra G/H/I/J và chương nghiệm thu: các mục này vẫn bắt buộc theo kế hoạch, chưa hoàn tất chỉ vì có metrics nền. Cloudflare là đề xuất mở rộng sau dev cốt lõi. Đã cập nhật section 0 kế hoạch infra ngày 03/12, giữ baseline 18/11 thành lịch sử. Thứ tự observability -> blue-green/analysis/rollback -> HPA -> CA (hai ASG, 2-4 worker) -> restore/evidence/rehearsal; backup nền phải được kiểm/thiết lập trước bài gián đoạn, không chờ đến cuối. Chưa gọi live để kiểm inventory HPA/CA hoặc restore backups lần này; trạng thái dựa trên repo/hồ sơ hiện có. Không cài controller, thay autoscaling hoặc tạo tài nguyên/restore từ câu hỏi kế hoạch này.
+
+## Workflow thủ công theo yêu cầu và bước image còn thiếu
+
+Người vận hành cho phép chạy workflow thủ công để tiếp tục. Đã dispatch một lần trên đúng b188867, run 46935339931 kết thúc failure: Classify/Gitleaks/frontend/four JDK17 verify/Backend test gate/Trivy source success, Sonar skip theo manual feature-branch policy, image gate fail. Đã close/reopen chính PR #17 một lần (cuối cùng open, cùng head) để yêu cầu event reopened/full pull_request CI; không sửa workflow/bỏ required checks, tại lần đọc tiếp chưa có PR run mới.
+
+Đọc trivy-images-46935339931-1 artifact15637555007: cả bốn Java image Ubuntu22.04 có 0 HIGH/CRITICAL. Frontend Alpine3.24.4 có đúng 3 HIGH cùng CVE-2026-140044: busybox/busybox-binsh/ssl_client installed1.37.0-r31, fixed1.37.0-r32. RUN apk hiện chỉ upgrade nhóm thư viện và libexpat nên chưa nâng BusyBox. Đã đọc official APKINDEX Alpinev3.24/main/x86_64, cả ba patched packages1.37.0-r32 có sẵn. Hướng dẫn người vận hành thêm ba điều kiện minimum>=r32 vào RUN apk hiện có, rồi commit Dockerfile + CHANGELOG; chưa sửa Dockerfile hoặc build ảnh thay người vận hành. Docker daemon local vẫn unavailable; không khẳng định image đã vá/scanned. Đã cập nhật PR title/body theo scope metrics+frontend dependencies và source changelog factual.
+
+Chuẩn bị bước sau trong TEMP (không source): PodMonitor template opt-in qua monitoring.enabled, release labelmonitoring, namespaceblogapp-dev, selector app gồm gateway+3 backend, jobLabelapp, podTargetLabelsapp/rollouts hash, scrape named management port /actuator/prometheus 30s/10s. Live read SSM057cf08d-aae6-4dd8-b4bd-f61715f6b002 xác nhận Prometheus podMonitorSelector release=monitoring, namespaceSelector{}, 4 Java Pod có portmanagement, frontend chỉhttp. Helm render enable/disable/config cases pass. Server dry-run SSMf8fd3ef2-d715-410f-a729-81df6b6dad29 Success: PodMonitor serverside-applied(server dry run), không persisted. Template chưa được đưa cho người vận hành/merge; AppProject cần cho phép PodMonitor và CI cần render enabled branch khi triển khai; không bật scrape trước khi release metrics sẵn sàng. Chưa coi app metrics deployment hoàn tất.
+
+## PR #17 đã đạt full CI ngày 03/12
+
+Head c92a149268ff7c70c6ce57d31ab2968de17dfc97 thêm đúng ba minimum BusyBox >=1.37.0-r32, giữ UID101. Manual run46937386764 success, artifact xác nhận cả năm image có 0 HIGH/CRITICAL và ba gói BusyBox ở r32. Full pull_request run46938853397 success: frontend/four JDK17 verifies/Backend gate/Gitleaks/four Sonar/Sonar quality/Trivy source/image đều pass. Artifact full PR source-sha cfd7672b708a383d008973680163afbceb9e3c41 khớp GitHub test merge commit, parents gồm main6c087898 và đúng headc92a149; năm image đều0 HIGH/CRITICAL. Publish và GitOps PR jobs skipped đúng PR policy.
+
+PR17 open, mergeable_state clean, mô tả đã cập nhật theo bản cuối. Changelog source đã cập nhật docs-only ở working tree, chưa commit/push. Chưa merge thay người vận hành, chưa publish/deploy hoặc bật app scrape. Bước tiếp: người vận hành merge PR17, main CI publish verified images và tạo GitOps release PR, review/deploy/preview/promote rồi thêm PodMonitor đã chuẩn bị.
+
+## Main CI sau merge PR17: lỗi push GHCR và yêu cầu chạy lại
+
+PR17 merged thành 4c488d24e7509560f6c143d509e41bab80a43a05. Push run46941612211 attempt1 fail tại Publish verified images, bước Recheck gates, push digests, sign and verify all five images. Frontend/four Java verify/Backend gate/four Sonar/Sonar quality/Trivy source/image/Gitleaks đều success. GHCR login thành công, gateway digest2e22e77df10b7f9df9b6b203c0f8c725a642460a69803618ef867d1b22d919e8 push/sign/verify thành công; docker push userauthservice trả EOF rồi exit1. Log chưa đủ để quy lỗi chắc chắn cho GitHub outage; chẩn đoán lỗi kết nối tạm thời trong push, không finding code/test/security.
+
+Release manifest chỉ tạo sau đủ năm image verified; attempt1 không có completed release artifact, migration publish và GitOps PR skipped. Partial registry push không được xem là release, chưa triển khai image mới. Đối chiếu publish_images.py preflight giữ source SHA/scanned image ID và release_artifacts.py tải bằng producer artifact IDs, có test retry giữ original IDs; không phụ thuộc tên artifact theo attempt mới. Main ref vẫn đúng merge SHA, artifact attempt1 còn hạn. Đã POST rerun-failed-jobs một lần, HTTP201; đang chờ kết quả. Không sửa source/workflow hoặc nới gate.
+
+## CI attempt2 publish thành công, job GitOps PR lỗi API compare
+
+Run46941612211 attempt2: Publish verified images143700691589 và Publish Flyway migration images143704585151 success. Job Open dev GitOps PR143706563246 fail ở Check release still matches current main CI inputs: gh api repos/Vinh5905/blog_app_microservices/compare/4c488d24e7509560f6c143d509e41bab80a43a05...main exit1. ci_changes.py capture stderr nên log không cho HTTP status, không kết luận chắc chắn nguyên nhân dịch vụ; job chưa chạy đến App token/GitOps checkout/artifact validation/PR creation.
+
+Gọi trực tiếp lại REST API compare đã success: identical, ahead0/behind0/files[]. Refmain vẫn đúng4c488d24. Đã kiểm tra chỉ còn một failed job, POST rerun-failed-jobs HTTP201 để chạy lại riêng Open dev GitOps PR. Không sửa source hoặc bỏ freshness gate. Chờ kết quả retry; AWS dev vẫn tắt, việc tạo PR chạy trên GitHub độc lập với cluster.
+
+## Khôi phục CI thành công và PR release GitOps12
+
+Run46941612211 attempt3 completed/success; Open dev GitOps PR143710239070 success. Không sửa source hoặc gate: gọi lại freshness compare đã success rồi rerun riêng failed job. Hai publish jobs của attempt2 giữ nguyên thành công.
+
+PR https://github.com/Vinh5905/blog-gitops/pull/12 head69781a6ab63c9b1ba2281721f3a14b3bdd0751b0 chỉ đổi environments/dev/release-values.yaml. Đã tải verified-release-46941612211-2/release-manifest.json và migration-evidence-46941612211-2/migration-release.json, cả hai source_sha4c488d24e7509560f6c143d509e41bab80a43a05; đối chiếu đúng8 image refs (5app+3migration) khớp tuyệt đối với PR. Tại lần đọc gần nhất check-runs của PR head vẫn rỗng, chưa coi Helm/Checkov CI đã xanh. Chưa merge PR hoặc triển khai. Dev AWS đã tắt theo yêu cầu, không bật lại để xử lý CI.
+
+## Bước tiếp sau bật lại: merge release PR12 rồi kiểm tra preview
+
+PR12 vẫn open, head69781a6ab63c9b1ba2281721f3a14b3bdd0751b0, mergeable_stateclean. Helm render gate run46952071636/job143715907796 success. Digest review8images đã ghi ở trên. Hướng dẫn người vận hành merge PR12, chờ blogapp-dev auto-sync và đọc active/preview selectors của5Rollout. Chưa merge hoặc sync/promote thay người vận hành. Bước tiếp sau có preview là kiểm tra management endpointmetrics của4Java trên preview trước promote, rồi thêm PodMonitor/appProject/CIrender như chuẩn bị. Không thêm discovery trước image release. Working tree values.yaml blankline và deploy-monitoring scriptfix giữ nguyên, không sửa/stage code.
+
+## Release metrics đã sync và paused trên dev
+
+Người vận hành xác nhận blogapp-dev Synced/Suspended; năm Rollout Paused. Active -> preview: gateway79f7f99b4->7d89ddc997; frontend86d8cd945f->86cd5d4756; comment65cbd5dcd->69864cbf48; postd57c99577->675896d985; user54897cddd8->6b65fb64b8. Đây là chờ promote blue-green theo autoPromotionEnabledfalse, chưa coi lỗi sync.
+
+Đối chiếu sourceproperties: bốn spring.application.name khớp tênservice, management9090 và exposureprometheus. GitOps Pod labelsapp và rollouts-pod-template-hash; portmanagement9090; các Serviceactive/preview chỉ expose8080. Hướng dẫn đọc previewSelector từ Rollout, tìm Pod đúng hash, chờReady, curl trực tiếp PodIP9090/actuator/prometheus không JWT và kiểm tra JVM metric/applicationlabel, không đi qua Service8080/publicIngress. Chưa chạy kiểm tra thay người vận hành, chưa promote hoặc thêm PodMonitor.
+
+## Preview metrics đạt và hướng dẫn promotion
+
+Người vận hành báo cả4Java preview PASS: Prometheus endpoint trả dữ liệu JVM và application label đúng, không JWT. Chưa coi là Prometheus đã scrape; PodMonitor chưa có. Controlplane không có kubectl-argo-rollouts (read-only SSMf8ddad27-c3f1-42f5-82c9-825e42b6e469 Success/outputrỗng). Đối chiếu source chính thức promote.go: blue-green đang pause được promote bằng clear status.pauseConditions, qua status subresource; không dùng spec.promoteFull/--full hoặc đổi autoPromotionEnabled.
+
+Hướng dẫn kiểm HTML frontend preview rồi patch status.pauseConditionsnull cho5Rollout theo thứ tự backend->gateway->frontend, chờ activeSelector bằng previewSelector đã ghi nhận trước mỗi promote. Sau đó đọc phase/ready/active selector và Applicationhealth. scaleDownDelaySeconds300 giữ replica cũ tạm thời rồi scale0, không mặc định xóa ReplicaSet. Chưa chạy promotion thay người vận hành.
+
+## Promotion metrics hoàn tất; code PodMonitor opt-in
+
+Người vận hành báo năm RolloutHealthy/Ready1, active hashes đúng bản mới gateway7d89ddc997/frontend86cd5d4756/comment69864cbf48/post675896d985/user6b65fb64b8; blogapp-devSynced/Healthy. Chưa suy ra full API regression từ kiểm tra metrics.
+
+Chuẩn bị hướng dẫn4file: projects/blogapp-dev.yml thêm namespaceResourceWhitelist monitoring.coreos.com/PodMonitor; chartvalues monitoring.enabledfalse/prometheusReleasemonitoring; devvalues monitoring.enabledtrue; templates/podmonitor.yaml chỉ sinh ở chartModeapp+enabled, namespaceblogapp-dev, releasemonitoring, selector gateway+backendServices3, jobLabelapp, app/hashpodTargetLabels, management9090/actuator/prometheus30s/10s. Không thêm Service9090 hoặc publicIngress. PodMonitor theo dõi cả active/preview Pod theo app; tránh tạo hai ServiceMonitor scrape trùng khi hai Service cùng trỏ một Pod. Steady1replica tương ứng4targetJava; blue-green có thể nhiều hơn.
+
+Đã test đúng template trong TEMP copy chart, không sửa source: enabled app render1PodMonitor/selector4Java; defaultdisabled0; configmodeenabled0. Helm YAML render pass cả3case. CI gitops.yml hiện renderapp với environments/dev/values.yaml và release-values nên enabledevtrue được cover tự động, không cần thêmworkflow/testframework. AppProject bootstrap cần apply từ commit được review trước merge/appauto-sync. Chưa có manifest PodMonitor được persist trong cluster hoặc repo; đưa code cho người vận hành copy theo yêu cầu. Không tự stage/push.
+
+## Review code PodMonitor người vận hành đã thêm
+
+Đã đọc working-tree diff của chartvalues/devvalues/project và template mới: cấu hình đúng như hướng dẫn, không đổi workload image, Service hoặc publicIngress. Người vận hành đã chạy helm lint thành công, template render đúng4Java và diffcheck không lỗi; cảnh báoLF->CRLF ở devvalues là thông báo line-ending, không phải lỗi lint/render. CI hiện có dùng devvalues nên render nhánhenabled. Hướng dẫn commit/push đúng4filePodMonitor; scripts/deploy-monitoring-dev.sh fixdirty và các docs chưa theo dõi không tự stage. Saupush mở/reviewPR và bootstrap whitelistAppProject từ chính SHAđược review trướcmerge đểauto-synctạoPodMonitorđược. Chưacommit/push/applyPodMonitor.
+
+## PR PodMonitor13 đã mở; đối chiếu live selector
+
+Nhánh feat/blogapp-podmonitor head11fc8de0e4059f81cba5a3400f6b973fbda884b0 local/remote khớp; chỉ4filetemplate/chartvalues/devvalues/project, không stage deployscriptfix hay docs. Đã mở https://github.com/Vinh5905/blog-gitops/pull/13, CI47031214324 completed/success, required Helm render gate143996245981 success; PR mergeable_stateclean.
+
+Read-only SSM4b23b716-18a3-4424-8d53-5649ce59e8a7 Success: Prometheus podMonitorSelector matchLabelsrelease=monitoring, namespaceSelector{}, serviceAccountmonitoring-kube-prometheus-prometheus; toàn bộ monitoringPodReady (Prom2/2,AM2/2,Grafana3/3,operator/KSM/exportersReady). AppProject whitelist hiện chưa cóPodMonitor. Reviewcoređạt; cần operatorapplyprojects/blogapp-dev.yml từ đúngSHA11fc8de trướcmerge. Không tự apply hoặc merge.
+
+## PodMonitor đã scrape thành công
+
+Người vận hành báo PodMonitorblogapp tồn tại. Đã kiểm chứng read-only SSM11baa2f7-1558-4ca3-8868-930a1359c2ea Success: blogapp-devSynced/Healthy; PrometheusAPIup namespaceblogapp-dev job4Java trả đúng4target, tất cảvalue1. Pod/hashes: gateway7d89ddc997-9gkfs (172.20.177.199:9090), user6b65fb64b8-hkprd (172.20.177.202:9090), post675896d985-99rrm (172.20.177.200:9090), comment69864cbf48-2gqpd (172.20.177.201:9090). Labelrollouts-pod-template-hash được chuẩn hóa thành rollouts_pod_template_hash trong Prometheus. Querycount by(application)(jvm_memory_used_bytes{namespace="blogapp-dev"}) trả cả4application, mỗiapplication8series. Đây là evidence thu thập thực tế, không chỉ render/endpointtest. Chưa có dashboardứngdụng/alert rule mới, HTTPREDvàlatency cần cótraffic; bước tiếp chuẩn bị dashboard/alert trongGit.
+
+## Chuẩn bị dashboard BlogApp trong Git
+
+Ảnh Explore người vận hành xác nhận cảup và heapmetric hiển thị; đã giải thíchup1bịépvềđáykhi chungtrụcbyte. Hướng tiếp: Applicationplatform-monitoring-config-dev thuộcmonitoring-dev, sourceGit platform/manifests/dev/monitoring, destmonitoring, auto/selfheal/prunefalse. Thêm Gitrepo vào sourceRepos củaAppProjectmonitoring-dev trướcmerge. ConfigMapblogapp-grafana-dashboard labelgrafana_dashboard1, dataJSONblogapp-overview.json, UIDblogapp-dev-overview, titleBlogApp/DevOverview.
+
+Read-only SSM3653e1f5-9b8b-4e1b-994e-8dfcd0431ac5 Success xác nhận livegrafana-sc-dashboard LABELgrafana_dashboard/LABEL_VALUE1/RESOURCEconfigmap/NAMESPACE monitoring/FOLDERtmpdashboards/reloadURLlocal. Metrics process_cpu_usage có4series,HTTPcount/bucket/sum/max đã tồn tại nhưng chưa khẳng định có trafficnghiệpvụ.
+
+Sáu panel: statUP/DOWN, tổngheapbytes mỗiapp, processCPUtrungbìnhmỗipod%, HTTPrequest/s, HTTP5xx%, latencyp95ms. HTTPloạiuri/actuator.*, 5xxfill0chỉtheoappcómẫurequest, mẫu0requestchoNaNkhônggánbừa0latency; p95cóthểNoDataởserviceidle. Dashboardbao gồmactive+previewpods; khôngcoiProcessCPU%làCPUutilization%requestscủaHPA. DatasourcevariableprometheuskhônghardcodeUID.
+
+Đã chuẩn bị đúngYAML/JSON trongTEMP (không sửa source), HelmFiles.Get wrapper xác nhận3manifestCM/Application/projectparseđạt,JSONvalid6panel/IDunique/unitsđúng. SSM11e794da-5634-4a65-b1e0-c2a4ffef5efeSuccess: sáuPromQLvalid; availability/heap/CPU mỗiquery4series, HTTP3query0seriesvìchưacótrafficnghiệpvụsaukhilọcActuator. Hướng dẫn thêmCIstepnhẹsauInstallCheckovđểparse3YAMLvàJSONembedded, khôngthêmframeworktesthoặcnớigate. Áp dụngchartguidanceui-ux-pro-max: táchđơnvị, statuscóchữvàmàu, legendlabeled, periodrefresh30s. Chưa tạoDashboardtrongGrafana, chưaapplymergehoặcrestartstack.
+
+## Điều chỉnh hướng dẫn dashboard: tạo UI trước rồi export
+
+Người vận hành hỏi vì sao CMJSONdài, sau đó xác nhận chưa thực hiện các bước dashboard trong repo. Các manifest/dashboardJSON/CIstep ở phần trước chỉ là hướng dẫn, chưa có bằng chứng được thêm vào source hoặc deploy. Không yêu cầu người vận hành chép CMJSONdài nữa. Hướng đi chọn để dễ học: tạo từng panel trên Grafana, xem dữ liệu/đơn vị, saveDashboardBlogApp/DevOverview, exportClassicJSON (kiểm datasource/UID), sau đó lưu JSONriêng và dùngKustomizeconfigMapGenerator cùngApplicationmonitoringconfigđãdựkiến. Cần điều chỉnhCIvalidation theoJSON/Kustomization mới; không dùngnguyênCIstepCMJSONcũ.
+
+Bước UI hiện tại: Dashboards/New/Newdashboard/Addvisualization/Prometheus/Code; queryup namespaceblogapp-dev endpointmanagement, Instant, legendjob; StatServiceavailability, Lastnotnull, horizontal/value+name, mapping1UPgreen/0DOWNred, saveDashboard. Chờ người vận hành tạo panel đầu tiên trước khi hướng dẫn heap/CPU/HTTP. Chưa tạo UI/dashboard thay người vận hành.
+
+## Dashboard UI: panel availability đã tạo
+
+Ảnh người vận hành xác nhận dashboardBlogApp/DevOverview đã lưu, panelServiceavailability hiển thị đủgateway/user/post/comment đềuUP xanh, không suy ra frontend cũng được scrape. Dashboard này tạo từUI, chưa cófileexporthoặcmanifestdashboardtrongrepo. Tiếp theo hướng dẫn panelTimeSeriesJVMheap: sumby(application)(jvm_memory_used_bytes namespaceblogapp-dev areaheap), queryRange, legendapplication, unitbytesIEC/min0, titleJVMheapusedallpods. Không chia bytes sangMiB trongPromQL vìGrafana tựformat. Đây là tổngheap cácPod mỗiapp, bao gồmblue/green khi cùng tồn tại. Ảnh tiếp theo người vận hành xác nhận panelheap đã có đủ4series/legendservice, trụcbytesIEC hiển thịMiB; dạngrăngcưacóthểphảnánhGC, khôngkếtluậnmemoryleakchỉtừảnh.
+
+Bước UI tiếp theo là panelProcessCPUaverageperpod, query100*avgby(application)(process_cpu_usage{namespace="blogapp-dev"}), Range/legendapplication, TimeSeries, Percent0-100/min0/max100/decimals2. Đây là processCPU metric, không tương đương CPUutilization so với requests dùng bởiHPA. Ảnh người vận hành xác nhận panelCPU có4series với unitpercent0-100. TrụcMax100 làm dao động nhỏ khó quan sát; hướng dẫn có thể bỏMax đểautoscale, giữMin0. Không kết luận CPUchínhxác0 chỉtừảnh.
+
+Bước tiếp UI: HTTPrequest rate=sumby(application)(rate(http_server_requests_seconds_count{namespace="blogapp-dev",uri!~"/actuator.*"}[$__rate_interval])), Range, legendapplication, TimeSeries, requests/sec/min0/decimals2. LoạiActuator đểkhôngđếmprobes/scrape. QueryđãvalidtrênPrometheusởbướcchuẩnbị, nhưnglúcđó0seriesvìchưacótrafficnghiệpvụ. Hướng dẫn đăng nhập/xem bài viết quawebđểphátsinhrequest rồiđợi1-2phút; khôngbơm401lỗigiảđểlấydữliệu. Ảnh người vận hành xác nhận panelHTTPrequest rate đã có dữ liệu và unitreq/s, legendbốnservice; không suy ra traffic tải cao từ dữ liệu nhỏ.
+
+Bước UI tiếp: HTTP5xxerrorrate, dùngqueryđãkiểmtra ởchuẩnbịdashboard: 100*(sumbyapplication(ratecountstatus5xx) or 0*sumbyapplication(ratecountall))/sumbyapplication(ratecountall), cùngnamespaceblogapp-dev/loạiuriActuator/windowrateinterval. Fallback0theoapplicationchỉđểhiện0khicórequestnhưngchưacóseries5xx; appkhôngrequest0/0choNaN/NoData, khôngfakehealthy. Range/TimeSeries/Legendapplication/Percent0-100/min0/max100/decimals2. Không tạo5xxgiảtrênwebđểfillpanel. Ảnh người vận hành xác nhận đã thêm panel5xx, Range/legendapplication/min0/max100/decimals2 và dữ liệu đang có đường0. Unit vẫnChoose trong ảnh nên chưa hoàn tất định dạng%; hướng dẫn chọnPercent0-100 rồiSave. Ảnh chỉ hiện cuối query, không suy ra đã kiểm toàn bộ query từảnh.
+
+Bước cuối UI: HTTP latency p95 query1000*histogram_quantile(0.95,sumby(le,application)(rate(http_server_requests_seconds_bucket{namespace="blogapp-dev",uri!~"/actuator.*"}[$__rate_interval]))), Range/legendapplication/TimeSeries/ms/min0/maxauto/decimals1. Queryđãkiểmtravalidởchuẩnbịdashboard. p95ước lượngtừbucket/cửasổrate; serviceidle/ítmẫu cóthểNoDatahoặcdaođộng, không tựsuyraendpointdown. Chờ ảnh/ngườivận hành lưu paneltrước bước exportClassicJSON. Chưaexporthoặcthêmcode dashboard vào repo.
+
+## Panel p95 đã hiển thị; chuyển sang export JSON
+
+Ảnh người vận hành trongEditpanelHTTP latencyp95 xác nhận queryhistogram_quantile0.95/sumby(le,application)/ratebucket/nhân1000 và đơn vịms. Gateway/comment có điểm trong khoảngtraffic; không suy ra servicekháclỗi từserieskhôngcóđiểm. Chưa coi đãSavechỉtừảnhEdit.
+
+Hướng dẫnSavepanel/Back/SaveDashboard, Exportascode/AdvancedModelClassicJSON, SharewithanotherinstanceOFF đểkhôngtạoimportplaceholder. Lưu fileexportthực tế thành platform/manifests/dev/monitoring/blogapp-overview.json trong repoGitOps; chưacommit/pushkhi chưa cóKustomization vàCIvalidationmới. Saukhiuserbáođãlưu,mìnhđọcfileUID/datasource/query/unitđểđưaKustomizegeneratorvàApplication/project/CIcodephùhợp. KhôngtựghiđèJSONhoặctạofileDashboardthayuser.
+
+## Export JSON thực tế đã lưu và được review
+
+Người vận hành lưu platform/manifests/dev/monitoring/blogapp-overview.json,16322bytes. Đã đọc đủ6panelStat/TimeSeries,2hàngmỗihàng3panel,UIDadvfcrz/titleBlogAppDevOverview/schema42/version8, datasourceuidprometheus cảpanel/targets, không__inputs/placeholder. Truy vấnkhớphướngdẫn; heapbytes,CPUpercent/maxauto,requestreqps,5xxpercent/min0/max100,p95ms. Unit5xx đãsửađúngtrongexport. Refresh đangrỗng, hướngdẫnsửa30s. Không đổiUID đểcậpnhật dashboardđangcó, không tạoUIDmới.
+
+Repo lúc kiểmtra vẫnfeat/blogapp-podmonitor, dirtydeployscriptfix/untrackeddocs/dashboardJSON; chưa cóApplicationdashboard/Kustomization/sourceRepoGit trongmonitoringproject, chưađổiCI. Chuẩn bịcode: KustomizeconfigMapGenerator từJSON, namespace monitoring/labelgrafana_dashboard1/disableNameSuffixHashtrue; Applicationplatform-monitoring-config-dev cùngmonitoring-dev; thêmGitRepo và2stepCIrender/validateJSONcontentfidelity. LocalWindowskubectl cósẵnDockerresourcesbin, không cầndaemon đểrender. Test trongTEMP bằngkubectlkustomize sinhđúng1ConfigMaptênổnđịnh/namespace/label,JSONembeddedkhớpfileexportnguyênvẹn,6panel/UIDadvfcrz. Không sửa source/fileexport bằngtool. User sẽ thêmcode vàchạykiểmtra trướccommit/push.
+
+## Validator dashboard chuyển thành script riêng
+
+Người vận hành yêu cầu không nhúng khốiPython dài trongCI. InlinePython vẫn hợp lệ nhưng chuyểnlogic vào ci/validate-dashboard.py, workflowgọiscriptvớihaiđườngdẫn sourceJSON/renderedYAML saubướcInstallCheckov. GiữPyYAMLdependencyđangcóquaCheckov nhưci/rollout-pods.py. ScriptparseJSON/YAML, yêu cầuđúng1ConfigMapchứakeyblogapp-overview.json, so sánhnộidungembeddedvớifileexport; failexitnonzero nếu thiếu/trùng/sai. Không thêmframeworktesthoặccài dependency mới. ĐãkiểmASTcủacodeđềxuất, chưa ghi script vào source; user sẽcopy/thêm. Liveworkflow đãcóRender monitoring configuration, chưa cóValidateinline/script ởlầnđọcnày.
+
+## PR dashboard14 review và CI đạt
+
+Đã đối chiếu local/remoteheadd17c8bc0bc39bd05b0f89e034db49bf8de3ac063, đúng7filedashboard/project/Application/Kustomize/validator/workflow/runbook; deploy-monitoringscriptfixkhôngtrongcommit. Mở https://github.com/Vinh5905/blog-gitops/pull/14. CI47040896415/job144028664731 completed/success, Helmrendergate success, PRmergeable_stateclean. RenderKustomize đã qua trênrunner, validatorvàCheckovđạt. Không cófindingscần sửa trongscopeđãreview.
+
+Bước tiếpoperatorapplyprojects/monitoring-dev.yml từđúngSHAđược review, rồimergePR14; rootauto nhậnApplicationplatform-monitoring-config-dev, childautosynctạoConfigMapblogapp-grafana-dashboard namespace monitoring. ChưaapplyProject/merge/deploythayoperator. CầnkiểmArgoSyncedHealthy,ConfigMap/sidecarfilevàGrafanaprovisioningUIDadvfcrz đểchứngminhdashboardđượcnạptừGit, khôngchỉthấybảnUIđãtạotrước.
+
+## Application dashboard NotFound: PR14 chưa merge
+
+Người vận hành applyAppProjectmonitoring-dev thànhcông, rootSyncedHealthy nhưng childApplication/ConfigMapNotFound. Đã kiểm GitHub: PR14 vẫnopen/mergedfalse, mainde0f22dac0dfc4df345d54baa9fb7230e85d16d405 chưa cóplatform-monitoring-config-dev.yml (contentsAPI404). Vì vậy chưa códesiredApplicationtrênmain; rootSyncedHealthykhôngmâuthuẫn. HướngdẫnmergePR14 rồichờrootautosync vàkiểmchild/ConfigMaplại. Không patchoperation/root hoặc applyApplicationtrực tiếp từfeaturebranch đểvượtquytrìnhGit.
+
+## Dashboard GitOps provisioning đã nghiệm thu
+
+Người vận hành báo platform-root-dev/platform-monitoring-config-dev SyncedHealthy vàConfigMapblogapp-grafana-dashboard tồn tại. SSM1a875803-045d-4c79-8a20-febc264e4b05 Success: ConfigMaptrackingplatform-monitoring-config-dev:/ConfigMap:monitoring/blogapp-grafana-dashboard; UIDadvfcrz/6panels. SHA256aaa85cbc31e60860ba588b45c6c214d795d5305e6d8990b7001686a63290b6bd khớpGitblobcommitd17c8bc,ConfigMapdata và/tmp/dashboards/blogapp-overview.json. SidecarlogWritingfile/reloadHTTP200Dashboardsconfigreloaded, Grafana provisioning.dashboardfinishedtoprovisiondashboards. ĐủevidenceGit->ArgoCM->sidecar->Grafanaprovisioning, khôngchỉdashboardUIcũ. ChưarestoretestdisasterhoặcrestartGrafanađểthử; khôngcầnrestartđểmốcprovisioningnày. Cậpnhậtrunbooktrackedtrongworkingtree, chưacommit/pushdocs.
+
+
+## Resume dev và bước alerting ngày 03/12/2026
+
+Đã bật lại RDS, hai EC2 cố định và hai ASG (mỗi AZ min1/desired1/max2). Worker mới 1a i-0f091adfa4a71f17b và 1b i-046dee9709c860d06; node Ready, CSR tự Approved/Issued. Ba PVC cũ Bound và volume attach lại worker AZ1a. SSM 235160b6-2a4a-4424-88fe-cc0af0a7d967 xác nhận monitoring Ready đầy đủ, bốn Java scrape target up=1 và dashboard ConfigMap tồn tại. SSM dc3d3557-a0fc-4892-ac8c-4cc64f3eba8f xác nhận blogapp-dev/platform-monitoring-dev/platform-monitoring-config-dev Synced/Healthy.
+
+Prometheus ruleSelector thực tế là matchLabels release=monitoring; ruleNamespaceSelector là {}. Hướng dẫn kế tiếp thêm PrometheusRule trong platform/manifests/dev/monitoring và tham chiếu qua resources của Kustomize. Chưa tạo hoặc triển khai rule trong phiên bật máy này; chỉ hướng dẫn code để người vận hành copy. Cảnh báo mất metrics cần phân biệt target còn tồn tại nhưng scrape thất bại và target biến mất. Các Pod active/preview đều được PodMonitor chọn; metrics availability không thay thế kiểm tra HTTP website từ bên ngoài. Sau đó bổ sung HTTP5xx/p95 và xác minh firing/resolved với Alertmanager.
+
+
+### Kiểm tra rule mất metrics ngày 03/12/2026
+
+Người vận hành đã thêm platform/manifests/dev/monitoring/blogapp-alerts.yaml và resources tương ứng trong kustomization.yaml trên nhánh feat/blogapp-alerts. Local Kustomize render có đúng ConfigMap dashboard và PrometheusRule blogapp-alerts, namespace monitoring, release=monitoring. ci/validate-dashboard.py xác nhận dashboard JSON và ConfigMap vẫn khớp; git diff --check không có lỗi whitespace.
+
+SSM a2dcd474-33ea-4314-a09e-115a3889029c Success: promtool check rules /dev/stdin xác nhận SUCCESS: 1 rules found; kubectl apply --dry-run=server chấp nhận PrometheusRule. Không tạo rule thật trên cluster, không tự sửa source. Bước kế tiếp người vận hành commit/push riêng hai file cấu hình, sau đó review PR và merge để Argo auto-sync.
+
+
+### PR cảnh báo metrics
+
+PR #15 https://github.com/Vinh5905/blog-gitops/pull/15 đã mở từ feat/blogapp-alerts, commit e7bd1cbca074f9c98fc95f7048380f0ac50179f4. Diff chỉ gồm blogapp-alerts.yaml và kustomization.yaml; nhánh không chậm hơn main ở thời điểm review. Review không có lỗi chặn merge, scope là metrics availability tổng hợp active/preview. GitOps CI run 47058744126, job Helm render gate 144088598301 completed/success; PR mergeable=true, mergeable_state=clean. Chưa merge hoặc triển khai rule thật; người vận hành merge rồi kiểm tra Argo sync và Prometheus nạp rule.
+
+
+### Nghiệm thu triển khai rule sau merge PR #15
+
+PR #15 merged commit 52dbbed72b9e9d195439c01aff5e1d813b011b67 ngày 03/12/2026. SSM c543959a-0915-4599-950a-0b871207d0d8 Success xác nhận platform-monitoring-config-dev Synced/Healthy đúng revision này, reconciledAt 2026-12-03T07:35:53Z. PrometheusRule monitoring/blogapp-alerts có release=monitoring và tracking-id thuộc platform-monitoring-config-dev.
+
+Prometheus /api/v1/rules xác nhận BlogAppMetricsUnavailable đã nạp, duration=120, health=ok, state=inactive, lastError=null, activeAlerts=0; cả bốn Java service đều up=1. Đây là trạng thái bình thường khi metrics khỏe, không phải rule bị tắt. Không patch/sync tài nguyên thủ công hoặc tạo sự cố để kích hoạt alert trong lần kiểm tra này. Chưa nghiệm thu firing/resolved hoặc notification receiver. Các bước tiếp: HTTP5xx, p95, rồi xác minh hành vi alert và cấu hình kênh nhận thông báo.
+
+
+### Kiểm tra hai cảnh báo HTTP ngày 03/12/2026
+
+Người vận hành đã thêm nhóm blogapp.http vào blogapp-alerts.yaml trên nhánh feat/blogapp-http-alerts. BlogAppHighHttp5xxRate dùng tỷ lệ 5xx >5% trong cửa sổ 5 phút, số request ước tính >=20/5 phút, for2m. BlogAppHighHttpLatency dùng histogram p95 >1 giây trong cửa sổ 5 phút, cùng traffic guard, for5m. Hai rule nhóm theo namespace/application và bỏ uri /actuator.*; tổng hợp active/preview. Ngưỡng ban đầu cho dev, chưa phải SLO đã được nghiệm thu bằng tải thực tế.
+
+Review xác nhận rule availability cũ không đổi; YAML có đúng hai nhóm và ba rule. Kustomize render thành công, validator dashboard vẫn khớp. SSM 66171d53-2c00-4c8e-a7c6-17b516f42186 Success: promtool SUCCESS: 3 rules found; server dry-run chấp nhận cấu hình cập nhật. Chưa sửa PrometheusRule thật, chưa kiểm tra firing/resolved của rule mới. Bước kế tiếp commit/push riêng blogapp-alerts.yaml rồi review PR/CI.
+
+
+### PR hai cảnh báo HTTP
+
+PR #16 https://github.com/Vinh5905/blog-gitops/pull/16 đã mở từ feat/blogapp-http-alerts, commit 704e4446cdee08327501e5377bcdce910c7572c3. Remote diff chỉ thay đổi blogapp-alerts.yaml, giữ nguyên rule availability, bổ sung nhóm blogapp.http. Review không có lỗi chặn merge; hai ngưỡng và traffic guard đúng phạm vi dev đã thống nhất, tổng hợp active/preview.
+
+GitOps CI run 47060856705, job Helm render gate 144095685646 completed/success. PR mergeable=true, mergeable_state=clean. Chưa merge hoặc triển khai hai rule mới; sau merge xác minh Argo revision, Prometheus loaded rules và health trước khi kiểm tra firing/resolved/notification.
+
+
+### Nghiệm thu triển khai ba rule sau PR #16
+
+PR #16 merged commit 08b5563121a198e080f30abce034d3f5b316a06f ngày 03/12/2026. SSM e4a6fac8-9217-4eeb-9056-3ccf853260fd Success xác nhận platform-monitoring-config-dev Synced/Healthy đúng revision này, reconciledAt 2026-12-03T07:48:59Z. Resource blogapp-alerts do Application này quản lý chứa ba rule; Prometheus /api/v1/rules đã nạp đủ BlogAppMetricsUnavailable/BlogAppHighHttp5xxRate/BlogAppHighHttpLatency, health=ok, lastError=null, state=inactive, activeAlerts=0, duration lần lượt120/120/300 giây. Cả bốn target Java up=1.
+
+Đã xác minh triển khai và đánh giá không có lỗi; chưa tạo traffic lỗi/chậm hoặc nghiệm thu firing/resolved và gửi thông báo. Không sync/patch thủ công hoặc sửa live rule trong lần kiểm tra. Tiếp theo chọn kênh nhận thông báo, cấu hình Alertmanager qua GitOps với credential trong Secret, rồi kiểm tra firing/resolved và delivery có kiểm soát.
+
+
+### Chuẩn bị Slack receiver
+
+Người vận hành chọn Slack để nhận alert. Hướng dẫn tạo channel blogapp-dev-alerts, Slack App BlogApp Alertmanager, bật Incoming Webhooks và tạo webhook gắn đúng channel. Không thu thập webhook URL trong chat hoặc commit plaintext vào Git.
+
+Đã kiểm tra chart kube-prometheus-stack 94.2.2: alertmanager.tplConfig=false giữ nguyên template Alertmanager; template secret.yaml chỉ chạy Helm tpl khi cờ này bật. alertmanager.alertmanagerSpec.secrets mount Secret vào /etc/alertmanager/secrets/. Thiết kế tiếp theo: Secret monitoring-slack-webhook key webhook-url được bootstrap tương tác trên control plane; receiver slack-dev dùng api_url_file=/etc/alertmanager/secrets/monitoring-slack-webhook/webhook-url, send_resolved=true, route giới hạn namespace=blogapp-dev/environment=dev, giữ receiver null cho các alert ngoài phạm vi. Config không chứa URL, quản lý trong Application platform-monitoring-dev, stack vẫn manual sync trong giai đoạn hoàn thiện.
+
+Chưa tạo Slack App, webhook, Secret hoặc sửa cấu hình Alertmanager trong bước chuẩn bị này. Nguồn: Slack Incoming Webhooks docs; Prometheus Alertmanager slack_config; template/values chính thức của chart đã pin.
+
+
+### PR Slack Alertmanager và bootstrap credential
+
+PR #17 https://github.com/Vinh5905/blog-gitops/pull/17 đã mở từ feat/alertmanager-slack, head 86d656979a2601a119afd284870ea81302e81dbf. Review remote diff đúng ba file: Application monitoring, script bootstrap Slack Secret và docs/slack-alerts.md; không bao gồm dirty deploy-monitoring-dev.sh hoặc các docs cũ. GitOps CI run 47065389691, job Helm render gate 144110949443 completed/success; mergeable=true, mergeable_state=clean.
+
+Hướng dẫn người vận hành dùng SSM trên control plane i-0d771914a601b65ce, tải bootstrap-slack-secret.py từ commit đã review 86d656979a2601a119afd284870ea81302e81dbf và chạy python3 trực tiếp để getpass có TTY. Webhook được nhập riêng, không cung cấp trong chat. Sau khi Secret monitoring/monitoring-slack-webhook tồn tại mới sync platform-monitoring-dev; chưa xác nhận Secret đã tạo hoặc Slack đã nhận thông báo trong bước mở PR này.
+
+
+### Triển khai Slack receiver sau merge PR #17
+
+PR #17 merged commit 8e3473819c9719bb98f4a129371eeff4cc5441d3. Preflight SSM 7907b17c-a7d8-4cd8-94be-15405a89d715 Success: root Synced/Healthy đúng revision, spec child có slack-dev và Secret reference; monitoring-slack-webhook tồn tại và key webhook-url không rỗng. Không in hoặc thu thập URL.
+
+Sync manual dùng revision chart94.2.2, ServerSideApply=true/RespectIgnoreDifferences=true và marker riêng. Trong lần đầu worker1a i-0f091adfa4a71f17b mất Kubernetes heartbeat/SSM command delivery, node NotReady dù EC2 system/instance checks OK. Control plane và worker1b vẫn Ready. Reboot riêng worker1a để khôi phục, không terminate instance, force-detach/xóa EBS hoặc sửa source. Node về Ready; nguyên nhân gốc mất heartbeat chưa được xác định. Lần sync đầu thất bại vì admission-create Job biến mất khi controller mất kết nối. Lần retry áp dụng được config nhưng operation thất bại lúc init-config-reloader còn khởi tạo; sau khi Pod Ready, sync idempotent cuối hoàn tất.
+
+SSM eea1e1cc-baaf-4692-9c64-32a0e0941e56 Success: file Secret mount có dữ liệu, amtool chấp nhận live config với4inhibit rules/2receivers/1template, API status chứa slack-dev/api_url_file/send_resolved, config reload successful=1. Ba PVC monitoring Bound đúng volume cũ; năm Rollout BlogApp Healthy/Ready1.
+
+SSM fdf12a76-5aaa-4cb3-89ee-652e0167abb3 Success, marker slack-20261203T084026Z-41470: platform-monitoring-dev Synced/Healthy/Succeeded, Alertmanager2/2Ready. SSM ea94cf3e-0adc-46e9-81eb-282a418fef55 Success: ba nodeReady, ba rule healthok/inactive, bốn targetup1. Baseline Slack notifications_total=0, mọi failed counter=0; chưa nghiệm thu gửi/nhận notification thật. Bước tiếp theo controlled firing/resolved và xác nhận trong channelSlack. Waiter cũ59199e9c-ef8b-4375-9bb0-427fef4778dd và diagnostic pending5bae1a7f-2da1-4c58-b72e-c31f76d6a27d đã yêu cầu cancel; không để chúng yêu cầu sync khác.
+
+
+### Tắt dev sau triển khai Slack ngày 03/12
+
+Đã xác minh tắt xong lúc 15:57:23 03/12/2026 giờ Việt Nam: control plane/automation stopped, hai ASG min0/desired0/max2 rỗng, hai worker đã thu hồi, RDS stopped. Ba PVC monitoring Bound trước tắt và cả ba EBS available/unattached ở snapshot cuối. Không xóa Secret Grafana/Slack hoặc dữ liệu. RDS tự restart theo AWS lúc 15:56:22 10/12/2026 giờ Việt Nam.
+
+Preflight aaea4831-b762-42ed-8c38-2409541839cc, drain a7cc778b-6b57-44e9-950f-1f61b4d4a71b và finishCSI b6c62d05-84b0-46b2-b63b-417317910290 đều Success. Chờ ASG rỗng rồi mới tắt control plane. Snapshot TEMP/blogapp-dev-shutdown-slack-final-20261203.json completed=true. Khi resume giữ các credential và nghiệm thu tiếp Slack firing/resolved; baseline trước tắt notifications_total=0, không tuyên bố đã kiểm chứng delivery.
+
+
+### Resume dev để nghiệm thu Slack lúc 22:22 03/12/2026
+
+RDS available, fixed EC2 running/checksOK; hai ASG min1/desired1/max2 với worker1a i-00dadc81290d5b080/IP10.10.10.18 và worker1b i-085c9f434956a9431/IP10.10.11.163, đều InService/Ready. Bootstrap hai Automation Success; bốn CSR mới autoissued. Health SSM4282dc6b-8f9f-46aa-b45a-7e0a0c38a378 Success: Pod Argo/monitoring Ready, ba PVCBound/VAattachedtrue trên1a, năm RolloutHealthy, bốn targetup1, Slack Secret mount và receiver/reloadOK, counterSlack0. SSMb5d01d2d-374f-474b-b231-8530fc91113f Success: ba ruleinactive/healthok sau startup.
+
+Đã chuẩn bị code script tương tác để người vận hành copy vào repo và kiểm notification Alertmanager -> Slack bằng alertsynthetic có nhãn test. Script cần giữ cùng labelset khi resolve, có endsAt hữu hạn để không để alert vô hạn; job label riêng mỗi lần để group_wait30s áp dụng cho nhóm mới. Người vận hành quan sátFIRING rồi Enter gửiRESOLVED, thông báo resolved có thể chờ group_interval5m. Chưa tạo file script trong source hoặc gửi tin bằng tool. Bài này không thay nghiệm thu logic ba rule/nguồnmetrics; không gây lỗi app hoặc sửa live rule.
+
+
+### Slack FIRING/RESOLVED đã nghiệm thu tạm
+
+User cho phép chạy tạm, không push script test. Run slack-temp-20261203153007-3de2c1: POSTFIRING 22:30:17 03/12/2026, POSTRESOLVED 22:33:32 03/12/2026, xác minh cuối 22:38:47 03/12/2026 giờVN. User xác nhận thấy đủhai tin trong #blogapp-dev-alerts. Counterattempts/completed0->2, failed0; active test0. Tempstatefile đã xóa, ba nodeReady/năm RolloutHealthy. SSMfinal199c2226-e6d7-40b7-9d01-3eabb0489cbe Success. Không đọc webhook, sửa rule/config hoặc tạo lỗi app. docs/slack-alerts.md lưu phương pháp và bằng chứng; không commit/push script. Chỉ nghiệm thu Alertmanager->Slack, chưa thay bài đo logic ba rule. Tiếp theo Alloy/Loki logging.

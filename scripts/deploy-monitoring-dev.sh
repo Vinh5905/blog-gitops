@@ -22,7 +22,7 @@ python3 "$script_dir/bootstrap-grafana-secret.py"
 run_id="$(date -u +%Y%m%dT%H%M%SZ)-$$"
 
 sync_request=$(printf \
-  '{"operation":{"info":[{"name":"bootstrap-run","value":"%s"}],"sync":{}}}' \
+  '{"operation":{"info":[{"name":"bootstrap-run","value":"%s"}],"sync":{"syncOptions":["ServerSideApply=true","RespectIgnoreDifferences=true"]}}}' \
   "$run_id")
 
 k -n argocd patch applications.argoproj.io platform-monitoring-dev \

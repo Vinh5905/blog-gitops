@@ -47,7 +47,7 @@ credentials. Render kube-prometheus-stack 94.2.2 and verify the Secret mount,
 receiver, route matchers, notification templates and inherited inhibition rules.
 Validate the rendered Alertmanager configuration with amtool. These checks do
 not create the runtime Secret or prove delivery; a controlled firing/resolved
-test is still required after deployment.
+test is required after deployment; the temporary delivery test below was completed.
 
 Validation on 2026-12-03 passed Python syntax and five mocked bootstrap behavior
 checks, chart archive SHA-256 verification, Helm render, and amtool configuration
@@ -58,3 +58,49 @@ and a fake webhook URL, sent no notifications and changed no live configuration.
 
 References: [Slack incoming webhooks](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/)
 and [Alertmanager configuration](https://prometheus.io/docs/alerting/latest/configuration/#slack_config).
+
+
+## Temporary delivery test completed on 2026-12-03
+
+The operator authorized a temporary test and confirmed seeing both FIRING and
+RESOLVED for BlogAppSlackDeliveryTest in #blogapp-dev-alerts.
+
+- Test job label: slack-temp-20261203153007-3de2c1.
+- FIRING POST accepted: 22:30:17 03/12/2026 Vietnam time.
+- RESOLVED POST accepted: 22:33:32 03/12/2026 Vietnam time.
+- Final verification: 22:38:47 03/12/2026 Vietnam time.
+- Slack metrics: attempted notifications 0 -> 2, completed notification latency
+  observations 0 -> 2, failed notifications 0 -> 0.
+- No test alert remained active. Its temporary state file was removed.
+- All three nodes remained Ready and all five application Rollouts Healthy.
+- No real webhook was read/printed, application failure induced, live rule/config
+  changed, or test script committed/pushed.
+
+### Reproducing the temporary check
+
+1. Discover the ClusterIP of monitoring-kube-prometheus-alertmanager in namespace
+   monitoring with kubectl. Access its internal HTTP API on port9093 from the
+   control plane.
+2. Record /metrics for integration=slack and verify no unrelated Slack alerts
+   are active, so changes can be attributed to this test.
+3. POST a one-element JSON array to /api/v2/alerts with labels:
+   alertname=BlogAppSlackDeliveryTest, namespace=blogapp-dev, environment=dev,
+   severity=warning, application=slack-delivery-test and a unique job label.
+   Set UTC startsAt=now and endsAt=now+15m. Annotations identify this as a test
+   without an application outage.
+4. Wait for group_wait=30s, observe a completed Slack attempt without errors,
+   and confirm FIRING in the channel.
+5. POST the same labels and startsAt with endsAt=now. Changing labels would
+   create another alert.
+6. Wait up to group_interval=5m; confirm RESOLVED, a second completed attempt,
+   no failures and zero active test alerts. Remove the temporary payload/state.
+   The initial bounded end time prevents an indefinite alert after interruption.
+
+This verifies Alertmanager routing, mounted credentials, notification templates
+and firing/resolved delivery. It does not prove that the three Prometheus rules
+detect actual scrape failures, HTTP errors or high latency.
+
+Evidence: SSM preflight7c98a89e-eed0-48e1-8bd2-50c12eaf39ac;
+FIRINGcf91297c-d76e-4abd-a01b-f2e2c6287a64;
+RESOLVED8a7da4a4-b41f-4417-b7ee-afa50de61c55;
+final verification/cleanup199c2226-e6d7-40b7-9d01-3eabb0489cbe.
