@@ -20,7 +20,7 @@ spec:
       activeService: api-gateway-server
       previewService: api-gateway-server-preview
       autoPromotionEnabled: false
-      scaleDownDelaySeconds: 300
+      scaleDownDelaySeconds: 180
   template:
     metadata:
       labels:

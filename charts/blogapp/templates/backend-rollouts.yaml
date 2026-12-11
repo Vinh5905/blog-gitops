@@ -22,7 +22,7 @@ spec:
       activeService: {{ $name }}
       previewService: {{ $name }}-preview
       autoPromotionEnabled: false
-      scaleDownDelaySeconds: 300
+      scaleDownDelaySeconds: 180
   template:
     metadata:
       labels:
@@ -74,10 +74,14 @@ spec:
       containers:
         - name: app
           image: {{ $image | quote }}
-          {{- if $.Values.tracing.enabled }}
           env:
+            - name: SPRING_DATASOURCE_HIKARI_MAXIMUMPOOLSIZE
+              value: {{ $.Values.database.pool.maximumPoolSize | quote }}
+            - name: SPRING_DATASOURCE_HIKARI_MINIMUMIDLE
+              value: {{ $.Values.database.pool.minimumIdle | quote }}
+            {{- if $.Values.tracing.enabled }}
             {{- include "blogapp.tracingEnv" (dict "root" $ "serviceName" $name) | nindent 12 }}
-          {{- end }}
+            {{- end }}
           envFrom:
             - configMapRef:
                 name: blogapp-{{ $name }}-config

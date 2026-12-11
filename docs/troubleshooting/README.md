@@ -1,6 +1,6 @@
 # Hồ sơ troubleshooting BlogApp phục vụ phỏng vấn
 
-Cập nhật ngày **11/12/2026, giờ Việt Nam**. Có **42 hồ sơ**, mỗi lỗi/tình huống một file Markdown; thêm [bảng tổng hợp buổi 11/12](BUOI-11-12-2026.md) để tra toàn bộ lỗi mới và kết quả cuối phiên. Tổng hợp từ output người vận hành, các lần cùng debug và tài liệu GitOps/infra/source. Đây là hồ sơ lịch sử, không phải kết quả kiểm tra live mới.
+Cập nhật ngày **12/12/2026, giờ Việt Nam**. Có **43 hồ sơ**, mỗi lỗi/tình huống một file Markdown; thêm [bảng tổng hợp buổi 11/12](BUOI-11-12-2026.md) để tra toàn bộ lỗi mới và kết quả cuối phiên. Tổng hợp từ output người vận hành, các lần cùng debug và tài liệu GitOps/infra/source. Đây là hồ sơ lịch sử, không phải kết quả kiểm tra live mới.
 
 ## Cách sử dụng khi phỏng vấn
 
@@ -74,6 +74,7 @@ Ba hồ sơ trên có lệnh chi tiết và vấn đáp sâu. Các hồ sơ còn
 | [16. Signup failed do cấu hình CORS không có origin dev và preview](16-signup-failed-cors-dev-preview.md) | Đã sửa, kiểm preview rồi promote |
 | [17. Navbar mobile không mở/đóng đúng](17-mobile-navbar-collapse.md) | Bản sửa đã merge và release; không tự nhận là full UI regression |
 | [41. Truststore lỗi alias khi init chạy lại](41-rds-truststore-init-restart-alias.md) | Đã sửa hai template, kiểm lặp Docker và nghiệm thu release/request |
+| [43. MySQL hết kết nối khi blue-green cùng chạy](43-mysql-connection-budget-bluegreen.md) | Đã xác minh max_connections=60; đề xuất pool 5/1 đã kiểm chart tạm, chưa deploy/promote |
 
 ### Môi trường phát triển
 
