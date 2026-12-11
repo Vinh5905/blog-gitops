@@ -7,6 +7,9 @@ migration:
 database:
   host: ""
   port: 3306
+  pool:
+    maximumPoolSize: 5
+    minimumIdle: 1
 jwt:
   expirationSeconds: 3600
 backendServices:

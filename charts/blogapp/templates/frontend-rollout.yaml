@@ -20,7 +20,7 @@ spec:
       activeService: blog-client
       previewService: blog-client-preview
       autoPromotionEnabled: false
-      scaleDownDelaySeconds: 300
+      scaleDownDelaySeconds: 180
   template:
     metadata:
       labels:
