@@ -402,3 +402,33 @@ RDS available, fixed EC2 running/checksOK; hai ASG min1/desired1/max2 với work
 ### Slack FIRING/RESOLVED đã nghiệm thu tạm
 
 User cho phép chạy tạm, không push script test. Run slack-temp-20261203153007-3de2c1: POSTFIRING 22:30:17 03/12/2026, POSTRESOLVED 22:33:32 03/12/2026, xác minh cuối 22:38:47 03/12/2026 giờVN. User xác nhận thấy đủhai tin trong #blogapp-dev-alerts. Counterattempts/completed0->2, failed0; active test0. Tempstatefile đã xóa, ba nodeReady/năm RolloutHealthy. SSMfinal199c2226-e6d7-40b7-9d01-3eabb0489cbe Success. Không đọc webhook, sửa rule/config hoặc tạo lỗi app. docs/slack-alerts.md lưu phương pháp và bằng chứng; không commit/push script. Chỉ nghiệm thu Alertmanager->Slack, chưa thay bài đo logic ba rule. Tiếp theo Alloy/Loki logging.
+
+## Nghiệm thu Alloy OTLP và Tempo ngày 11/12/2026
+
+- GitOps PR #23 đã merge tại 9231019aa971bd161e9287629853513ca63f2d63. Alloy chart 1.16.0/app v1.22.0 thêm receiver OTLP HTTP 4318 và gRPC 4317, memory limiter, batch, queue/retry rồi gửi tới Tempo gRPC 4317. Service vẫn ClusterIP, pipeline log giữ nguyên.
+- Trong lúc sync gặp lại sự cố worker1a/Argo CD; xem [hồ sơ worker và repo-server](troubleshooting/12-worker-notready-reposerver-restart.md). Sau phục hồi, operation Alloy đang chờ đã tự tiếp tục và đạt Synced/Healthy/Succeeded; không cần tạo operation chồng lên.
+- Người vận hành xác nhận Service monitoring-alloy có 12345/4317/4318 và DaemonSet desired/current/ready/updated/available=3. Ba Pod mới 2/2 Running, không restart tại thời điểm kiểm tra.
+- Infra PR #13 merge tại 73b618e5d91df30809f65449cdabdee2d3da7746; người vận hành áp dụng bằng playbook 50-argocd.yml. Bảy Pod Argo CD mới Ready, không restart sau khoảng năm phút. Requests/limits và topology spread mềm đã được kiểm tra bằng Helm render trước PR; chưa có output đối chiếu đầy đủ resources của live Pod trong hội thoại.
+- Worker1a sau phục hồi: uptime 33 phút, load 0.21/0.34/0.39, available RAM 1.5GiB. Bốn mẫu vmstat sau dòng đầu đều b=0/wa=0; PSI memory avg10/60/300=0, PSI I/O gần 0. Người vận hành uncordon và xác nhận cả ba node Ready.
+
+### Trace thử đã tới Tempo
+
+Người vận hành chạy Python chuẩn trên control plane: lấy ClusterIP monitoring-alloy qua kubectl, tạo một span OTLP/JSON và POST /v1/traces qua cổng 4318. Trace dùng service.name=blogapp-trace-smoke, deployment.environment.name=dev, scope manual-smoke-test và tên span alloy-to-tempo-smoke. HTTP 200 và không có rejectedSpans trong phản hồi đã được script kiểm tra.
+
+Trace ID: 33c507892bf65b698c49ef70bbd43069.
+
+Bài đọc lại lấy ClusterIP Service tempo và GET /api/traces/<traceID> trên cổng 3200, Accept: application/json. Script retry hữu hạn khi 404, parse JSON và kiểm tra có đúng tên service/span; người vận hành gửi kết quả PASS. Đây là bằng chứng một trace tổng hợp đi qua Alloy rồi truy vấn được tại Tempo, không chỉ receiver trả HTTP 200.
+
+Ảnh người vận hành xác nhận Grafana Explore -> Tempo -> Trace ID hiển thị đúng trace 33c507892bf65b698c49ef70bbd43069, service blogapp-trace-smoke, span alloy-to-tempo-smoke, Services=1, Spans=1 và Duration=1ms. Thời lượng 1ms do script đặt endTimeUnixNano trừ startTimeUnixNano, không phải phép đo độ trễ mạng, collector hay request BlogApp. Đã nghiệm thu đường trace tổng hợp -> Alloy -> Tempo -> datasource Grafana.
+
+Trong bước mở UI, credential từ Secret bị từ chối; người vận hành chạy CLI reset-admin-password --password-from-stdin, lấy password từ Secret hiện có và trỏ đúng config/data path của Pod. Script báo Success. Log tiếp theo xác nhận user đang bị tạm khóa do nhiều lần đăng nhập sai; hướng dẫn dừng thử, chờ hết cửa sổ khóa mặc định và dùng lại credential. Ảnh Explore sau đó chứng minh người vận hành đã truy cập được Grafana. Không thu thập giá trị mật khẩu, không thay Secret hoặc tắt brute-force protection. Cần giữ phân biệt reset password thành công với hết khóa đăng nhập.
+
+Chưa nghiệm thu trace do ứng dụng Java tạo, propagation gateway/backend/JDBC, log correlation, độ bền sau restart hoặc restore. Bước tiếp theo: Java Agent qua source CI/GitOps. Trace thử tuân theo [OTLP JSON](https://opentelemetry.io/docs/specs/otlp/#json-protobuf-encoding) và [Tempo trace-by-ID API](https://grafana.com/docs/tempo/latest/api_docs/).
+
+### Release Java Agent và lỗi truststore sau restart
+
+Source PR #18 đóng gói Java Agent 2.34.0 và vá glibc cho bốn image ứng dụng. Main release đầu tiên bị chặn tại scan image migration do migrations/Dockerfile còn glibc cũ; source PR #19 bổ sung bản vá cho stage Flyway dùng chung. Main CI run 48719974760 thành công. GitOps PR #24 merge tại d41dd970f981e7a910c2b00e3c492b9b1f3f08ec; đủ năm digest ứng dụng và ba digest migration khớp artifact của source 8594d626cb42aca56ea7d5a6f04e528e0fa86bdf. Agent mới được đóng gói, chưa bật tại runtime.
+
+Kiểm tra cluster tiếp theo: postservice migration Complete, hai migration userauth/comment hết activeDeadlineSeconds=600 trong lúc Events mới ghi nhận Pulling image. Ba backend cũ không Ready; log init rds-truststore của userauth xác nhận alias rds-ca-1 already exists. Ba node đều Ready, RAM khoảng 59-68% và CPU 7-8% trong mẫu đo; dữ liệu này không chứng minh nguyên nhân kéo image chậm.
+
+Nhánh fix/rds-truststore-restart thêm bước dọn truststore.p12 và rds-ca-*.pem trong thư mục emptyDir trước khi import, áp dụng cho template backend và migration. Kiểm chứng bằng CA RDS thật: script cũ lỗi khi chạy lần hai; bản sửa chạy lại thành công và chứa đủ ba certificate trên cả UID 999 của app và UID 10001 của migration. Helm render đã kiểm bước dọn trước import ở đủ ba Rollout backend và ba Job migration. Bản sửa chưa được nghiệm thu trên cluster; cần merge/deploy, xử lý việc kéo image và retry migration, kiểm tra preview rồi promote trước khi bật Agent.

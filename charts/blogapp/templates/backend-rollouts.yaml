@@ -43,6 +43,7 @@ spec:
           args:
             - |
               cd /var/run/blogapp-rds
+              rm -f -- truststore.p12 rds-ca-*.pem
               awk '
                 /-----BEGIN CERTIFICATE-----/ { file = sprintf("rds-ca-%d.pem", ++cert) }
                 file != "" { print > file }
