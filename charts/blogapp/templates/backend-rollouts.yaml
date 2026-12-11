@@ -36,6 +36,10 @@ spec:
       {{- end }}
   template:
     metadata:
+      {{- with $service.restartTrigger }}
+      annotations:
+        blogapp.todicode.tech/restart-trigger: {{ . | quote }}
+      {{- end }}
       labels:
         app: {{ $name }}
     spec:
