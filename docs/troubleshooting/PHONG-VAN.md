@@ -1,18 +1,52 @@
-# Ôn phỏng vấn: 4 tình huống chính và 1 tình huống dự phòng
+# Ôn phỏng vấn: ba ca trọng tâm sau buổi 11/12/2026
 
-Mục tiêu là giải thích được **vì sao chọn bước debug tiếp theo**, không phải nhớ 38 tên lỗi hoặc học thuộc một loạt lệnh. Hồ sơ có thật từ quá trình làm BlogApp dev; chỉ nhận phần việc mình đã tham gia và nói rõ phần được hỗ trợ.
+Mục tiêu là giải thích được **vì sao chọn bước debug tiếp theo**, không phải nhớ 42 tên lỗi hoặc học thuộc một loạt lệnh. Hồ sơ có thật từ quá trình làm BlogApp dev; chỉ nhận phần việc mình đã tham gia và nói rõ phần được hỗ trợ. [Tổng hợp 11/12](BUOI-11-12-2026.md) ghi đủ các lỗi; ở đây chỉ học sâu ba câu chuyện.
 
 ## Bản đồ cần nhớ
 
 | Ưu tiên | Câu chuyện | Một câu cốt lõi | Trạng thái bằng chứng |
 | --- | --- | --- | --- |
-| 1 | [Kubelet TLS/CSR](05-kubelet-serving-certificate-thieu.md) | Node Ready không đồng nghĩa kubelet HTTPS có serving cert hợp lệ | Đã xác minh lỗi cert và auto-approval trên worker mới |
-| 2 | [CRD monitoring/SSA](09-monitoring-crd-annotation-qua-lon.md) | Cấu hình mong muốn khác operation thực sự được controller xử lý | Đã sửa payload script, CRD/workload phục hồi |
-| 3 | [Signup/CORS](16-signup-failed-cors-dev-preview.md) | Web mở được chưa chứng minh browser gọi API được | Đã kiểm hai origin hợp lệ, origin lạ và release |
-| 4 | [Worker NotReady/repo-server](12-worker-notready-reposerver-restart.md) | Đi từ dependency lỗi xuống node, khôi phục trước rồi tiếp tục RCA | Đã khôi phục; chưa chứng minh root cause |
-| Dự phòng | [Trivy Router/BusyBox](22-trivy-frontend-router-busybox.md) | Vá đúng dependency và OS inventory, không nới gate | Full PR CI và image evidence theo SHA đã đạt |
+| 1 | [Truststore/init chạy lại](41-rds-truststore-init-restart-alias.md) | emptyDir còn dữ liệu, script phải chịu được chạy lặp | Tái hiện Docker; sáu workload, Job và request thật đã kiểm |
+| 2 | [Trivy/glibc/migration](40-trivy-glibc-runtime-migration.md) | Vá đủ artifact, giữ gate | Ba migration/main release đạt; PR gate mới chưa thêm |
+| 3 | [Worker NotReady/repo-server](12-worker-notready-reposerver-restart.md) | Khôi phục dependency, tách recovery khỏi RCA | Đã recovery/deploy baseline/uncordon; trigger pressure chưa rõ |
 
-Học kỹ hai câu chuyện đầu trước. Chọn CORS khi được hỏi application troubleshooting; chọn worker khi được hỏi incident handling. Trivy dùng cho câu hỏi DevSecOps, không cần đưa vào mọi câu trả lời.
+Học kỹ truststore trước vì có root cause và controlled reproduction rõ. Chọn glibc cho DevSecOps/release, worker cho incident/Linux/Kubernetes. Các ca CSR, CRD, CORS ở nửa sau là dự phòng theo câu hỏi, không bắt buộc học thêm cùng lúc.
+
+## Ba bài trả lời chính
+
+### A. Truststore — khoảng 90 giây
+
+> Sau node recovery, backend vẫn không Ready. Em đọc từng container và thấy init UserAuth restart 39 lần, keytool báo alias đã tồn tại. Em kiểm vòng đời emptyDir và tái hiện bằng CA thật: lần đầu import được, lần hai lỗi. Script giả định thư mục rỗng nên không chịu được re-execution. Em sửa cả backend và migration template, dọn file sinh ra rồi rebuild từ CA nguồn read-only, giữ non-root. Em thử lặp ở UID 999/10001, kiểm ba certificate và sáu workload render. Sau CI/merge, ba migration Job Complete, preview và smoke qua gateway PASS rồi mới promote. Em chưa chủ động thử init restart lặp trên cluster đang phục vụ; bằng chứng chạy lặp là Docker.
+
+**Ba ý phải hiểu:** container restart khác Pod mới; idempotent khác bỏ qua lỗi; lint khác kiểm logic/phạm vi.
+
+**Lệnh quyết định:** `.status.initContainerStatuses`, `logs -c rds-truststore --previous`, rồi đối chiếu hai template. Không học Pod ID cũ.
+
+**Câu hỏi khó:** “Xóa Pod là xong?” — Có thể hết tạm nhờ emptyDir mới, lần re-execution sau vẫn lỗi. “Vì sao rm an toàn?” — Chỉ dọn output do init sở hữu; CA nguồn riêng/read-only, app chưa bắt đầu dùng store.
+
+### B. glibc và migration gate — khoảng 90 giây
+
+> PR thêm Agent bị Trivy chặn ở glibc Ubuntu, không phải JAR Agent. Em đọc package/fixed version rồi nâng libc-bin/libc6/locales, giữ security gate. Sau khi bốn app Dockerfile được vá, PR xanh nhưng main fail Flyway migration. Em kiểm build graph thấy shared migration base còn package cũ và job này chỉ chạy main, nên lần review đầu đã bỏ sót phạm vi. Em vá base chung, build/scan ba target và kiểm CLI/non-root. Run lỗi trước publish app được nhưng GitOps PR skip vì migration chưa qua; bộ release thiếu evidence chưa được cập nhật bằng luồng đó. Sau run mới đạt, em đối chiếu tám digest. Bài học là inventory đủ artifact; PR migration gate là cải tiến chưa triển khai.
+
+**Ba ý phải hiểu:** digest pin không chống CVE mới; publish khác desired state đổi; 0 finding theo policy không phải zero mọi lỗ hổng.
+
+**Lệnh quyết định:** `gh run view --log-failed`, đọc Trivy JSON đúng artifact/SHA, scan đủ ba migration `--target`.
+
+**Câu hỏi khó:** “PR xanh sao main đỏ?” — Hai event chạy tập job khác nhau. “Có ignore CVE cho nhanh không?” — Không, nâng package có bản vá và giữ fail-on-policy.
+
+### C. Worker/Argo CD — khoảng 90 giây
+
+> Alloy sync lỗi repo-server connection refused. Em kiểm endpoint, Pod và node. Worker1a mất heartbeat, load gần 30 trên 2 vCPU, nhiều task block, I/O wait cao và RAM available thấp. Em chưa kết luận OOM vì exit143 và kernel log chưa chứng minh. Em cordon, recovery có kiểm soát và chuyển repo-server sang node khỏe. Endpoint mới Ready nhưng controller/Redis/server còn bị ảnh hưởng nên sync chưa chạy; em khôi phục tiếp dependencies rồi kiểm operation và ports OTLP thực tế. Em đưa resource baseline/topology mềm vào infra, deploy và uncordon khi node ổn. Dịch vụ đã hồi phục, process/device gây pressure ban đầu vẫn chưa chốt.
+
+**Ba ý phải hiểu:** load khác CPU%; cordon không evict; requests/spread không là bằng chứng root cause đã sửa.
+
+**Lệnh quyết định:** Pod+EndpointSlice; `vmstat 1 5`/`free -h`/PSI/journal; operation marker và sync mới.
+
+**Câu hỏi khó:** “Reboot là giải pháp?” — Là recovery có ảnh hưởng, không phải RCA. “Repo-server Ready sao vẫn lỗi?” — Chuỗi reconcile còn có controller và Redis; endpoint xanh chỉ kiểm một lớp.
+
+## Lộ trình ôn gọn
+
+Lượt một tự kể ba bài, mỗi bài 60–90 giây. Lượt hai mở hồ sơ sâu và giải thích mục đích từng lệnh. Lượt ba nhờ người khác hỏi “evidence nào chứng minh?” và “còn gì chưa làm?”. Không cần thuộc CVE/commit/instance ID, cần hiểu quan hệ nguyên nhân và giới hạn kết luận.
 
 ## Khung kể chuyện chung
 
@@ -24,7 +58,7 @@ Học kỹ hai câu chuyện đầu trước. Chọn CORS khi được hỏi app
 
 Không cần đọc toàn bộ command. Nhớ mục đích của 2–3 lệnh quyết định, sau đó mở runbook khi phải thao tác.
 
-## 1. Kubelet TLS: từ Node Ready đến serving certificate
+## Dự phòng 1. Kubelet TLS: từ Node Ready đến serving certificate
 
 ### Cách kể trong khoảng một phút
 
@@ -49,7 +83,7 @@ Biến csr chỉ đặt sau khi chọn từ danh sách hiện tại. Lệnh đ�
 
 **Nếu bị hỏi khó:** controller hiện không kiểm EC2/ASG qua AWS API; không nhận đây là cơ chế attestation EC2 hoàn chỉnh. Xem điều kiện approve và lệnh đầy đủ trong hồ sơ 05.
 
-## 2. Monitoring CRD: đọc operation thật thay vì chỉ đọc values
+## Dự phòng 2. Monitoring CRD: đọc operation thật thay vì chỉ đọc values
 
 ### Cách kể trong khoảng một phút
 
@@ -72,7 +106,7 @@ k -n argocd get application platform-monitoring-dev \
 
 **Nếu bị hỏi khó:** không khẳng định mọi đường sync Argo CD đều bỏ options của Application. Kết luận gắn với manual operation/script và phiên bản đã đối chiếu. Không xóa CRD/PVC để “cài lại cho sạch”.
 
-## 3. CORS: lỗi trình duyệt cần tái hiện request thật
+## Dự phòng 3. CORS: lỗi trình duyệt cần tái hiện request thật
 
 ### Cách kể trong khoảng một phút
 
@@ -96,7 +130,7 @@ Dùng curl OPTIONS có Origin để khoanh vùng, rồi dùng browser kiểm flo
 
 ### Cách kể trong khoảng một phút
 
-> Khi sync Tempo, Argo CD báo không kết nối được repo-server. Em kiểm Pod và EndpointSlice rồi thấy container restart vì liveness, node có thời điểm mất heartbeat; Metrics API cũng bị ảnh hưởng. Em thử SSM nhưng cả session và Run Command không lấy được số liệu nên kiểm thêm EC2 status và console. Sau khi cordon, em reboot đúng worker để khôi phục truy cập, rồi chuyển repo-server sang worker còn lại và xác minh Tempo deploy thành công. Em chưa kết luận nguyên nhân là OOM vì không có log chứng minh; phân bổ workload và điều tra nguyên nhân gốc vẫn là việc cần hoàn thiện.
+> Ở lần 04/12 khi sync Tempo, cả SSM session và Run Command không lấy được số liệu, nên em dùng thêm EC2 status/console rồi recovery worker. Lần 11/12 session lỗi nhưng Run Command vẫn lấy được pressure diagnostics; em tách hai mốc để không kể nhầm. Sau recovery chuỗi Argo CD, Alloy sync được và baseline resource/placement đã deploy. Root cause gây nghẽn vẫn mở.
 
 ### Những điểm phải giải thích được
 
@@ -117,7 +151,7 @@ k top nodes
 
 **Nếu bị hỏi vì sao không chỉ restart repo-server:** probe failure và mất heartbeat ở node cùng xuất hiện, SSM cũng lỗi; cần nhìn lớp thấp hơn. Restart trên cùng node không giải quyết được node mất khả dụng.
 
-**Điều phải nói rõ:** chưa xác nhận requests/placement fix lâu dài, không tự nhận giảm MTTR hay ngăn tái phát bằng số liệu chưa đo.
+**Điều phải nói rõ:** baseline requests/limits và topology mềm đã merge/deploy qua infra PR #13; chưa đo ngăn tái phát hay MTTR, chưa có full live resource dump của tám container. Bài trả lời chính C ở trên là mốc cập nhật.
 
 ## Dự phòng: Trivy chặn release
 

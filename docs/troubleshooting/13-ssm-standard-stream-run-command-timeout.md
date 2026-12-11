@@ -27,6 +27,29 @@ Start-session vào được sau reboot. Disk/inode/RAM sau boot còn đủ; khô
 
 Không lặp lại send-command vô hạn hoặc cài lại plugin máy cá nhân khi chưa phân biệt client với Agent trên EC2. Có đường chẩn đoán ngoài hệ điều hành bị lỗi.
 
+## Phân biệt lần tái diễn 11/12 với lần timeout cũ
+
+Ngày 11/12 `start-session` lại tạo SessionId rồi báo Standard_Stream, nhưng **Run Command đã trả được diagnostics**: load cao, RAM available thấp, task block và I/O wait cao. Không kể rằng cả hai đường đều timeout ở lần11/12. Session stream và đường command execution là hai phép thử khác nhau, thành công một đường chưa chứng minh mọi chức năng SSM khỏe.
+
+Trên Git Bash local, kiểm trạng thái managed instance và đúng invocation đã gửi; helper `aws_dev` ở README:
+
+~~~bash
+printf 'Verified worker instance ID: '
+read -r instance_id
+aws_dev ssm describe-instance-information \
+  --filters "Key=InstanceIds,Values=$instance_id" \
+  --query 'InstanceInformationList[].{Id:InstanceId,Ping:PingStatus,Version:AgentVersion,LastPing:LastPingDateTime}'
+printf 'Existing diagnostic command ID: '
+read -r command_id
+aws_dev ssm get-command-invocation \
+  --command-id "$command_id" --instance-id "$instance_id" \
+  --query '{Status:Status,Details:StatusDetails,Code:ResponseCode,Output:StandardOutputContent,Error:StandardErrorContent}'
+~~~
+
+`Pending`, `Success`, `Delivery Timed Out` và `Execution Timed Out` không cùng nghĩa; đối chiếu StatusDetails và response code thay vì coi stdout rỗng là node không có lỗi. Không tạo thêm lệnh nếu đã có command đang chờ. Các nguyên nhân endpoint/IAM/agent hoặc pressure cần bằng chứng riêng, không đoán từ tên plugin.
+
+Sau recovery worker, SSM shell vào được và lấy số liệu ổn hơn. Liên hệ pressure với lỗi session là tương quan trong sự cố này; chưa chốt nguyên nhân bên trong SSM Agent. Xem [hồ sơ12](12-worker-notready-reposerver-restart.md).
+
 ## Gợi ý trả lời phỏng vấn
 
 > Khi SSM không mở được Standard_Stream, em thử Run Command nhưng cũng timeout. Em chuyển sang API EC2 và console để kiểm tra độc lập, rồi reboot có kiểm soát worker đã cordon. SSM hồi phục, nhưng em vẫn ghi nguyên nhân Agent/tài nguyên là chưa xác định thay vì khẳng định hết RAM.

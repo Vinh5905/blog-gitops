@@ -448,3 +448,25 @@ Cập nhật nghiệm thu: người vận hành xác nhận smoke HTTPS trên ht
 Chuẩn bị runtime tracing: đã kiểm bản đề xuất trong chart tạm, chưa sửa code trong working tree. Helper env chỉ render trên bốn container app Java; không xuất hiện trong init containers, migration Jobs, frontend hoặc chartMode=config. App/config lint và render với CI fixture đều PASS; tracing.enabled=false tạo đúng manifest app của baseline, enabled thiếu endpoint bị từ chối. Cấu hình dev đề xuất OTLP http/protobuf qua Alloy 4318, parentbased_traceidratio=1.0 trong lúc nghiệm thu, metrics/logs exporters=none. Còn chờ người vận hành thêm code, review/push, CI và triển khai preview.
 
 Người vận hành đã thêm đủ năm file runtime tracing trên feat/java-agent-tracing. Rà trực tiếp working tree xác nhận helper đúng service.name cho bốn app; Agent chỉ ở container app, không ở init/migration/frontend. Render app/config và chế độ tracing disabled đều đạt; người vận hành báo cả hai mode Helm lint/render PASS. Còn một dòng trống dư cuối charts/blogapp/values.yaml cần dọn trước commit; chuẩn hóa newline cuối environments/dev/values.yaml cùng bước đó. Chưa push/review CI hoặc triển khai preview tracing.
+
+### Trace HTTP/JDBC thực từ Post preview
+
+PR #26 merge tại 7ee1fd155f3d0878df41f347d1df1e51c1c95173; CI run 48740045498 PASS. Người vận hành xác nhận Application Synced/Suspended/Succeeded, bốn Java preview Paused/Ready/không restart; frontend Healthy. Preview hashes: gateway 8f45fd575, userauth 557cdf8595, post 86894b5d7c, comment 5dbd5bc87f. Log bốn preview đều có JAVA_TOOL_OPTIONS và Agent 2.34.0. Mẫu memory active/preview: gateway 178/259Mi, userauth 268/338Mi, post 281/359Mi, comment 279/344Mi. Đây là snapshot khác tuổi/workload, chưa phải phép đo riêng overhead Agent.
+
+Script tạo một tài khoản test qua UserAuth preview, đăng nhập và GET /api/post/getAllPosts qua Post preview với traceparent sampled. JWT/password không được in; tài khoản test còn trong database. Ảnh Grafana xác nhận trace d784fd0a3ee646788f7a6670df39f5cc, service postservice, HTTP GET 200, duration 1.19s, Services=1, Spans=4. Các span lồng nhau: HTTP 1.19s → PostRepository.findAllByOrderByCreatedAtDesc khoảng 1s → SELECT com.pnimac.post.model.Post 263.98ms → SELECT postdb.post 6.06ms.
+
+Đã có bằng chứng Java Agent → Alloy → Tempo → Grafana cho HTTP và JDBC của request ứng dụng thật. Thời gian span cha bao gồm span con nên không cộng bốn duration. JDBC 6.06ms là khoảng thời gian quan sát từ phía ứng dụng, gồm driver/network/database; không đại diện riêng CPU SQL server. Phần thời gian ngoài JDBC cần thêm trace và dữ liệu JVM/pool để quy nguyên nhân; chưa kết luận cold start, GC, ORM hay database gây chậm. Trace hiện đi thẳng Post preview, chưa chứng minh propagation Gateway → Post/JDBC. Bốn Java Rollout chưa được promote tại mốc này.
+
+### Propagation Gateway → Post → JDBC đã có bằng chứng
+
+Sau khi smoke CRUD/JWT/ownership trên ba backend preview có Agent PASS, người vận hành promote các backend: userauth 557cdf8595, post 86894b5d7c, comment 5dbd5bc87f; cả ba Healthy. Gateway còn Paused, active 6888b6c464, preview 8f45fd575; frontend giữ Healthy tại 769985674d.
+
+Script đăng ký/đăng nhập qua gateway preview rồi gửi GET /api/post/getAllPosts với traceparent sampled. Ảnh Grafana xác nhận trace d567edb55f877b17ac420fc9c8b40486, HTTP 200, Services=2, Spans=6: gateway GET posts 27.03ms → HTTP client GET 19.79ms → postservice GET /api/post/getAllPosts 8.62ms → repository 3.87ms → Hibernate SELECT 3.05ms → JDBC SELECT postdb.post 1.04ms. Quan hệ cha/con trong cùng trace chứng minh propagation từ gateway qua HTTP tới Post và JDBC. Signup/login là request riêng, không yêu cầu UserAuth xuất hiện trong trace đọc bài này.
+
+Đây là nghiệm thu đường trace và chức năng ở tải nhẹ, chưa phải benchmark hoặc nghiệm thu SLO. Còn chờ promote gateway preview 8f45fd575, kiểm trạng thái toàn ứng dụng và smoke HTTPS khi cả bốn Java service đang active với Agent.
+
+### Hoàn tất nghiệm thu Java Agent trên active
+
+Người vận hành promote gateway và xác nhận năm Rollout Healthy/Ready=1: api-gateway-server 8f45fd575, blog-client 769985674d, commentservice 5dbd5bc87f, postservice 86894b5d7c, userauthservice 557cdf8595. Application blogapp-dev Synced/Healthy. Người vận hành xác nhận riêng smoke HTTPS sau khi promote gateway bật Agent đã PASS; phân biệt với bài HTTPS trước khi bật tracing.
+
+Đã nghiệm thu: Agent 2.34.0 nạp ở bốn app, HTTP/JDBC Post preview, propagation Gateway → Post → JDBC cùng trace, CRUD/JWT/ownership trên preview, promotion có kiểm soát và smoke HTTPS trên active. Sampling dev hiện vẫn là 1.0; chưa nghiệm thu log correlation, overhead dưới tải, độ bền trace sau restart/restore hoặc SLO. Ưu tiên tiếp theo là liên kết trace với log Loki, sau đó đánh giá sampling và tài nguyên bằng dữ liệu đo. Docs cập nhật trong working tree; chưa commit/push các bằng chứng vận hành mới.

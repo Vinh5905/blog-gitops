@@ -1,8 +1,11 @@
 # 12. Worker mất heartbeat, repo-server restart và Metrics API mất khả dụng
 
 - **Nhóm:** Kubernetes và AWS.
-- **Trạng thái:** Đã khôi phục dịch vụ; nguyên nhân gốc và phòng ngừa lâu dài còn mở.
-- **Mốc tổng hợp:** 04/12/2026. Kết quả lịch sử, không phải kiểm tra live mới.
+- **Trạng thái:** Đã khôi phục, triển khai requests/limits và placement baseline, mở lại scheduling; nguyên nhân gây nghẽn ban đầu vẫn chưa xác định.
+- **Mốc:** sự cố 04/12 và tái phát 11/12/2026, giờ Việt Nam. Đây là bằng chứng lịch sử, không phải kiểm tra live lúc viết docs.
+- **Ưu tiên phỏng vấn:** rất cao — hiểu dependency, đọc Linux pressure và phân biệt recovery với root cause analysis.
+
+**Đọc nhanh:** phần đầu giữ diễn biến 04/12; phần bổ sung 11/12 cập nhật recovery mới nhất. Truststore và image pull phát hiện tiếp theo có nguyên nhân riêng ở [hồ sơ 41](41-rds-truststore-init-restart-alias.md) và [14](14-image-pull-cham-postservice-init.md).
 
 ## Triệu chứng và ảnh hưởng
 
@@ -22,7 +25,7 @@ Argo CD không generate manifest, báo connection refused tới repo-server:8081
 
 ## Kết quả đã xác minh và giới hạn
 
-SSM/Metrics API hồi phục; sau boot RAM available 2.5 Gi, disk 65%, inode 7%, bộ lọc kernel không có entry. Lần top tiếp theo 1a 70% RAM, 1b 24%. Repo-server mới ở 1b 2/2 Running, 0 restart; Tempo 1/1, PVC 10Gi Bound, Synced/Healthy. Chưa có bằng chứng đã sửa gốc. Worker 1a vẫn cordon ở mốc cuối của sự cố.
+Ở mốc 04/12: SSM/Metrics API hồi phục; sau boot RAM available 2.5 Gi, disk 65%, inode 7%, bộ lọc kernel không có entry. Lần top tiếp theo 1a 70% RAM, 1b 24%. Repo-server mới ở 1b 2/2 Running, 0 restart; Tempo 1/1, PVC 10Gi Bound, Synced/Healthy. Worker 1a còn cordon ở mốc lịch sử đó. **Ngày 11/12 đã uncordon và xác nhận ba node Ready** sau các bước khôi phục bên dưới; chưa có bằng chứng sửa hết nguyên nhân gốc.
 
 ## Bài học và cách phòng ngừa
 
@@ -79,7 +82,8 @@ Khi worker đã phục hồi, nếu node khác đủ tài nguyên, selectors/tol
 ~~~bash
 k -n argocd get deployment argocd-repo-server -o jsonpath='{.spec.strategy}{"\n"}'
 k -n argocd rollout restart deployment/argocd-repo-server &&
-k -n argocd rollout status deployment/argocd-repo-server --timeout=180s
+k --request-timeout=210s -n argocd rollout status \
+  deployment/argocd-repo-server --timeout=180s
 k -n argocd get pods -l app.kubernetes.io/name=argocd-repo-server -o wide
 ~~~
 
@@ -114,39 +118,128 @@ Worker mới AZ1a 10.10.10.31 tái diễn NotReady; repo-server liveness probe t
 
 Chẩn đoán trước reboot ghi nhận load 29.48/18.16/11.96, available RAM khoảng 314MiB, các mẫu vmstat có b=24-31 và wa=52-64%. Root disk dùng 65%, còn khoảng 6.5GiB; kernel query OOM/hung-task/I/O-error trả No entries. Dữ liệu cho thấy nhiều tác vụ chờ I/O và bộ nhớ khả dụng thấp tại thời điểm đo, nhưng chưa xác định tiến trình hoặc thiết bị gây nghẽn, chưa có bằng chứng kernel OOM.
 
-Cordon worker1a và rollout restart chuyển repo-server sang worker1b 10.10.11.6: Pod mới 2/2 Ready, EndpointSlice chỉ có endpoint mới ready=true. Tuy vậy application-controller còn 0/1 và argocd-server CrashLoop trên node1a nên sync Alloy vẫn bị ảnh hưởng. Trùng pending-run/status-run và phase Running xác nhận operation đã được nhận; lỗi ComparisonError cũ không đủ mô tả trạng thái mới.
+Cordon worker 1a và rollout restart chuyển repo-server sang worker 1b 10.10.11.6: Pod mới 2/2 Ready, EndpointSlice chỉ có endpoint mới ready=true. Tuy vậy application-controller còn 0/1 và argocd-server CrashLoop trên node 1a nên sync Alloy vẫn bị ảnh hưởng. Trùng pending-run/status-run và phase Running xác nhận operation đã được nhận; lỗi ComparisonError cũ không đủ mô tả trạng thái mới.
 
-Người vận hành reboot riêng worker1a, giữ cordon. Sau khi node Ready, graceful restart Redis/server và delete Pod application-controller chờ StatefulSet tạo lại; ba thành phần chuyển sang worker1b và Ready. Không force-delete StatefulSet Pod hoặc detach EBS. Operation Alloy tiếp tục đạt Synced/Healthy/Succeeded.
+Người vận hành reboot riêng worker 1a, giữ cordon. Sau khi node Ready, graceful restart Redis/server và delete Pod application-controller chờ StatefulSet tạo lại; ba thành phần chuyển sang worker 1b và Ready. Không force-delete StatefulSet Pod hoặc detach EBS. Operation Alloy tiếp tục đạt Synced/Healthy/Succeeded.
 
-Infra PR #13, merge 73b618e5d91df30809f65449cdabdee2d3da7746, bổ sung CPU/memory requests, memory limits cho tám container và ScheduleAnyway topology spread dùng nhãn chung Argo CD trên bảy workload. Render chart10.17.1/Kubernetes1.36.6 đã kiểm; người vận hành áp dụng playbook50 và gửi bảy Pod mới Ready/không restart sau khoảng năm phút. Chưa có output kiểm toàn bộ live resource fields nên không thay thế kiểm tra đó bằng render evidence.
+Infra PR #13, merge 73b618e5d91df30809f65449cdabdee2d3da7746, bổ sung CPU/memory requests, memory limits cho tám container và ScheduleAnyway topology spread dùng nhãn chung Argo CD trên bảy workload. Render chart 10.17.1/Kubernetes 1.36.6 đã kiểm; người vận hành áp dụng playbook 50 và gửi bảy Pod mới Ready/không restart sau khoảng năm phút. Chưa có output kiểm toàn bộ live resource fields nên không thay thế kiểm tra đó bằng render evidence.
 
-Sau phục hồi: worker1a available RAM1.5GiB, load0.21/0.34/0.39, b=0/wa=0 trong bốn mẫu mới; PSI memory0 và I/O gần0. Người vận hành uncordon và xác nhận ba node Ready. RAM worker1a/1b trước uncordon khoảng65%/52%. Topology mềm ưu tiên số Pod, không bảo đảm chia đều RAM, không tự di chuyển Pod đang chạy và không thay cho theo dõi I/O hoặc kiểm tái phát.
+Sau phục hồi: worker 1a available RAM1.5GiB, load 0.21/0.34/0.39, b=0/wa=0 trong bốn mẫu mới; PSI memory0 và I/O gần0. Người vận hành uncordon và xác nhận ba node Ready. RAM worker 1a/1b trước uncordon khoảng65%/52%. Topology mềm ưu tiên số Pod, không bảo đảm chia đều RAM, không tự di chuyển Pod đang chạy và không thay cho theo dõi I/O hoặc kiểm tái phát.
 
-## Lỗi ứng dụng phát hiện sau phục hồi: truststore không chạy lại an toàn
-
-Sau khi node đã Ready, ba backend vẫn không Ready. Describe Pod userauth ghi nhận init container rds-truststore CrashLoopBackOff, exit 1 và 39 lần restart. Log xác nhận:
+## Phân tích sâu: tại sao lỗi Argo CD lan sang release Alloy?
 
 ~~~text
-keytool error: java.lang.Exception: Certificate not imported, alias <rds-ca-1> already exists
+Application controller -> Service repo-server:8081 -> repo-server Pod -> render Helm/CMP
+          |                                              |
+          +-> Redis/cache và Kubernetes API              +-> node/kubelet/runtime
 ~~~
 
-Init container được thực thi lại nhưng truststore.p12 trong emptyDir còn nội dung. Script import vào cùng alias nên lỗi; trạng thái Unknown của container app cũ không đủ để kết luận node còn NotReady. Cần đọc trạng thái và log của từng container.
+`ComparisonError ... connect: connection refused` xảy ra trước khi Argo CD có target manifests để sync. Service IP `172.30.196.176` là địa chỉ ClusterIP của dependency, không phải bằng chứng URL repository sai. Phải kiểm endpoint và Pod phục vụ Service; không sửa Helm values Alloy chỉ để hết lỗi kết nối này.
+
+Ở lần 11/12, chuyển repo-server sang 1b đã tạo endpoint `ready=true` nhưng application-controller vẫn 0/1 và server/Redis còn phụ thuộc node 1a. Vì vậy **một dependency đã xanh chưa đủ chứng minh cả chuỗi reconcile chạy được**. Khi controller/Redis/server hồi phục, pending operation được xử lý và Alloy mới thật sự có Service ports `12345,4317,4318` cùng ba DaemonSet Pod Ready.
+
+`pending-run` trùng `status-run` và phase Running cho biết controller đã nhận đúng operation mới. Một dòng lỗi cũ ở operation không thay việc đọc `.status.conditions`, `.status.reconciledAt`, `.operation` và trạng thái Pod hiện tại. Xem thêm [hồ sơ 11](11-operation-cu-failed-health-hien-tai-healthy.md).
+
+## Đọc đúng các số liệu Linux đã dùng
+
+| Chỉ số | Ý nghĩa trong ca này | Không được suy diễn |
+| --- | --- | --- |
+| Load 29.48/18.16/11.96 | Số tác vụ runnable hoặc chờ không ngắt được, trung bình 1/5/15 phút; rất cao trên máy 2 vCPU | Không phải CPU dùng 2.948% hay mọi tác vụ đều đang tính toán |
+| `vmstat b=24–31`, `wa=52–64%` | Nhiều task bị block và tỷ trọng CPU time chờ I/O cao trong mẫu | Chưa chỉ ra chính xác EBS, image unpack hay process nào gây nghẽn |
+| RAM available khoảng 314MiB | Dư địa bộ nhớ thấp ở thời điểm chẩn đoán | Không tự chứng minh kernel đã OOM kill |
+| Disk 65%, còn khoảng 6.5GiB | Chưa thấy filesystem root đầy theo dung lượng | Không loại trừ IOPS/latency/inode hoặc lỗi thiết bị khác |
+| Exit 143 | Thường là 128 + SIGTERM(15); log probe và shutdown giúp diễn giải | Không phải mã bằng chứng OOM; ngay cả 137 cũng cần reason/kernel evidence |
+| Kernel query `No entries` | Bộ lọc trên phần log hiện có không tìm ra chuỗi lỗi đã chọn | Không chứng minh chưa từng OOM hoặc journal lưu đủ mọi boot |
+| PSI memory avg=0, I/O gần 0 sau recovery | Áp lực đo được trong các cửa sổ gần đây đã giảm | Không mô tả trạng thái trước reboot và không bảo đảm ngày mai không tái phát |
+
+Trong `free -h`, `available` ước lượng lượng RAM ứng dụng có thể dùng thêm, có tính phần cache có thể thu hồi; chỉ nhìn `free` nhỏ dễ báo động sai. Dòng đầu `vmstat 1 5` thường phản ánh trung bình từ boot; bốn dòng sau mới là các khoảng lấy mẫu một giây. Bộ số liệu sau khôi phục load 0.21/0.34/0.39, available 1.5GiB và b=0/wa=0 là bằng chứng **thời điểm đó bớt pressure**, không đo được nguyên nhân gốc.
+
+## Runbook bổ sung: thu đúng evidence khi metrics/SSM không ổn
+
+Trên **worker bị ảnh hưởng**, nếu SSM shell vào được. Đây là lệnh đọc, nên thu trước khi reboot nếu còn khả năng:
 
 ~~~bash
-k -n blogapp-dev logs userauthservice-6b65fb64b8-pbq8q -c rds-truststore --previous --tail=60
-k get nodes -o wide
-k top nodes
+date -u
+uptime
+free -h
+vmstat 1 5
+df -h /
+df -i /
+cat /proc/pressure/memory
+cat /proc/pressure/io
+ps -eo pid,comm,stat,%cpu,%mem --sort=-%mem | head -n 16
+sudo journalctl -k --since '1 hour ago' --no-pager \
+  --case-sensitive=no \
+  --grep='out of memory|oom-kill|killed process|hung task|I/O error' -n 60
+sudo journalctl -u kubelet --since '30 minutes ago' --no-pager -n 80
 ~~~
 
-Sửa ở cả charts/blogapp/templates/backend-rollouts.yaml và migration-jobs.yaml: ngay sau cd /var/run/blogapp-rds, chạy rm -f -- truststore.p12 rds-ca-*.pem rồi dựng lại từ CA nguồn /rds-ca/rds-ca.pem. Đây là các file sinh ra trong emptyDir; CA nguồn ở volume riêng. Kiểm chứng Docker bằng CA thật và UID 999/10001 đã tái hiện lỗi cũ, xác nhận bản sửa chạy lặp thành công và truststore có đủ ba certificate. Helm render xác nhận đủ sáu workload có bước dọn. Khôi phục trên cluster còn chờ deploy và kiểm tra thực tế.
+Không thấy process gây nghẽn trong một snapshot không loại trừ sự cố đã qua. Nếu có `iostat`, lấy `iostat -xz 1 5` và đối chiếu EBS/EC2 metrics cùng thời gian; đây là **bước đề xuất cho lần tái phát**, chưa có bằng chứng iostat đã thu trong ca này. Không cài công cụ rồi làm chậm thêm node đang quá tải nếu chưa cân nhắc.
 
-Hai Job migration timeout tại bước kéo image là vấn đề riêng, chưa có bằng chứng do lỗi truststore hay thiếu tài nguyên. Không tăng deadline, xóa Job hoặc retry liên tục để thay cho kiểm tra tiến độ tải image trên node.
+Nếu `k top nodes` báo Metrics API not available, nó không có nghĩa CPU/RAM bằng 0 hay node hết RAM. Trên control plane kiểm metrics-server và APIService; nếu kubelet TLS timeout thì quay lại node/transport/cert evidence:
 
-Cập nhật kết quả: PR GitOps #25 đã merge tại 4b195589e580f116a0979f48c9657eb7475f897d. Cả ba migration Job Complete; init Post mới import đủ ba certificate. Sau kiểm preview, smoke API trực tiếp backend và smoke qua gateway preview, người vận hành promote đủ năm service và xác nhận Healthy/Ready=1, Application Synced/Healthy. Khôi phục dịch vụ đã có bằng chứng; thử init chạy lặp trên cluster, kiểm HTTPS và nguyên nhân gốc tải image chậm vẫn cần phân biệt với các bước đã đạt.
+~~~bash
+k get apiservice v1beta1.metrics.k8s.io
+k -n kube-system get pods -l k8s-app=metrics-server -o wide
+k -n kube-system logs deployment/metrics-server --tail=60
+k -n argocd get pods -o wide
+k -n argocd get endpointslices \
+  -l kubernetes.io/service-name=argocd-repo-server -o wide
+k -n argocd get application platform-alloy-dev \
+  -o jsonpath='pending={.operation.info}{"\n"}current={.status.operationState.operation.info}{"\n"}phase={.status.operationState.phase}{"\n"}conditions={.status.conditions}{"\n"}reconciled={.status.reconciledAt}{"\n"}'
+~~~
 
-Cập nhật tiếp: người vận hành đã xác nhận smoke HTTP/API qua domain HTTPS PASS. Thử restart lặp trên cluster và điều tra nguyên nhân tải image chậm vẫn mở; hiện chưa có bằng chứng để kết luận chúng đã được xử lý triệt để.
+Serving certificate thiếu ở [hồ sơ 05](05-kubelet-serving-certificate-thieu.md) và TLS handshake timeout trong sự cố pressure là hai tình huống khác nhau. Không approve CSR hàng loạt hoặc bật insecure chỉ vì có chữ TLS.
 
-**Ba mốc cần nhớ:** truy dependency xuống node → recovery có kiểm soát → xác minh phục hồi, giữ root cause mở.
+### Điều kiện trước khi di chuyển thành phần Argo CD
+
+Giữ node lỗi cordon; kiểm capacity, node selectors/affinity, taints, volumes và PDB của node nhận. Cordon chỉ chặn Pod thường mới, không evict Pod cũ và không chặn mọi DaemonSet. Không dùng drain/force delete như phím tắt khi chưa đánh giá dữ liệu và controller.
+
+Deployment dùng RollingUpdate có thể restart từng cái, chờ Ready rồi mới sang dependency tiếp theo. StatefulSet controller phải xác nhận node cũ đã phản hồi và Pod cũ được dừng graceful trước khi tạo lại; không force-delete để tạo hai tiến trình cùng identity. Nếu Pod đang Terminating trên node mất liên lạc, dừng quy trình và xác minh fencing trước, không lặp delete cưỡng bức.
+
+Không đưa một lệnh “restart toàn bộ argocd” vào runbook. Trong lần thật đã khôi phục repo-server, sau đó Redis/server/controller, rồi kiểm lại sync. Các node/PVC/PDB có thể khác ở lần tới nên lựa chọn thành phần phải theo evidence mới.
+
+## Bản sửa trong repo infra và giới hạn
+
+[Infra PR #13](https://github.com/Vinh5905/blog-infra/pull/13) merge `73b618e5d91df30809f65449cdabdee2d3da7746`. File sở hữu cấu hình là `ansible/files/argocd-values.yml` ở repo **blog-infra**, không nằm trong Application Alloy.
+
+| Container | CPU request | Memory request | Memory limit |
+| --- | --- | --- | --- |
+| application-controller | 250m | 512Mi | 1Gi |
+| repo-server | 100m | 256Mi | 768Mi |
+| CMP sidecar | 50m | 128Mi | 256Mi |
+| server | 100m | 128Mi | 384Mi |
+| Redis | 50m | 64Mi | 256Mi |
+| Dex | 25m | 64Mi | 128Mi |
+| ApplicationSet | 50m | 64Mi | 256Mi |
+| Notifications | 25m | 32Mi | 128Mi |
+
+Requests cung cấp tín hiệu cho scheduling; memory limit đặt giới hạn container, không làm máy có thêm RAM. Tổng limits lớn hơn node RAM không phải usage hiện tại, nhưng overcommit cần theo dõi. Baseline hiện tại không phải giá trị tối ưu được chứng minh bằng load test.
+
+Topology spread dùng `kubernetes.io/hostname`, `maxSkew: 1`, `ScheduleAnyway`, chọn nhãn chung `app.kubernetes.io/part-of=argocd`. Đó là ưu tiên mềm theo phân bố Pod, không phải chống dồn tuyệt đối, không đo cân bằng RAM và không tự di chuyển Pod cũ. Bảy Pod mới đều ở 1b sau upgrade không chứng minh constraint bị lỗi; còn phải xem node đủ điều kiện và thời điểm scheduling. Cũng chưa có nhiều replica của từng thành phần để gọi là Argo CD HA.
+
+Đối chiếu live thay vì chỉ tin Helm render, trên control plane:
+
+~~~bash
+k -n argocd get pods \
+  -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{range .spec.containers[*]}{"  "}{.name}{" resources="}{.resources}{"\n"}{end}{end}'
+k -n argocd get deployment argocd-repo-server \
+  -o jsonpath='{.spec.template.spec.topologySpreadConstraints}{"\n"}'
+k -n argocd get statefulset argocd-application-controller \
+  -o jsonpath='{.spec.template.spec.topologySpreadConstraints}{"\n"}'
+~~~
+
+Trong phiên đã có chart render đúng và bảy Pod Ready/0 restart sau áp dụng playbook 50, nhưng chưa có full live field dump cho cả tám container. Các lệnh trên là bước tái kiểm bổ sung, không phải kết quả mới do viết tài liệu.
+
+## Lỗi tiếp theo sau recovery không phải cùng một nguyên nhân
+
+Backend init lặp lỗi alias dù node Ready: [hồ sơ 41](41-rds-truststore-init-restart-alias.md). Post/UserAuth preview chờ image và quá progress deadline: [hồ sơ 14](14-image-pull-cham-postservice-init.md). Sau khi xử lý riêng các lớp, năm Rollout Healthy, Application Synced/Healthy và smoke HTTPS PASS; không gọi việc đó là bằng chứng đã sửa gốc I/O pressure.
+
+## Cách kể phỏng vấn cập nhật 11/12 trong 90 giây
+
+> Argo CD lỗi render Alloy vì không gọi được repo-server, trong khi worker 1a mất heartbeat và các đường lấy log/metrics cũng timeout. Em kiểm từ Service endpoint xuống Pod rồi xuống node. Số liệu trước recovery có load gần 30 trên 2 vCPU, nhiều task block, I/O wait cao và RAM available thấp. Em chưa kết luận OOM vì exit 143 và kernel query không chứng minh điều đó. Em cordon, khôi phục worker có kiểm soát và chuyển dependency sang node còn đủ điều kiện. Repo-server Ready vẫn chưa đủ: controller, Redis và server còn bị ảnh hưởng, nên em khôi phục tiếp chuỗi đó rồi kiểm operation thực sự sync và OTLP ports được tạo. Sau đó em lưu requests/limits và topology spread mềm vào infra, deploy và mở scheduling lại khi node ổn. Em phân biệt phục hồi đã thành công với nguyên nhân process/device gây nghẽn vẫn chưa xác định.
+
+**Nếu người phỏng vấn hỏi cần làm tiếp gì:** thu process/I/O latency cùng timestamp trước reboot, đối chiếu EBS/EC2 và node metrics, kiểm lại live resource fields, theo dõi tái phát và làm capacity/load test. Không bịa MTTR, nguyên nhân kernel hoặc mức HA chưa đo.
 
 ## Bằng chứng / nơi đối chiếu
 

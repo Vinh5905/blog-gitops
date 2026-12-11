@@ -27,6 +27,21 @@ Monitoring cuối cùng Synced/Healthy/Succeeded bằng một full sync mới. A
 
 Một wait theo phase đơn thuần không gắn được kết quả với thao tác vừa thực hiện. Health Healthy cũng không xóa lịch sử operation Failed.
 
+## Bổ sung 11/12: error cũ, operation đang chạy và blue-green pause
+
+Ở Alloy, repo-server mới đã Ready nhưng controller/Redis/server còn bị ảnh hưởng bởi node 1a. `pending-run` và `status-run` sau đó cùng khớp marker, phase Running và reconciledAt mới. Điều đó chứng minh operation mới đã được nhận; không dùng message ComparisonError cũ để khẳng định controller chưa nhận lệnh. Ngược lại, endpoint Ready cũng chưa chứng minh sync đã xong.
+
+~~~bash
+k -n argocd get application platform-alloy-dev \
+  -o jsonpath='pending={.operation.info}{"\n"}status={.status.operationState.operation.info}{"\n"}phase={.status.operationState.phase}{"\n"}finished={.status.operationState.finishedAt}{"\n"}reconciled={.status.reconciledAt}{"\n"}conditions={.status.conditions}{"\n"}'
+k -n monitoring get service monitoring-alloy \
+  -o 'custom-columns=NAME:.metadata.name,PORTS:.spec.ports[*].port'
+~~~
+
+Sau khi khôi phục đủ dependencies, Alloy Synced/Healthy/Succeeded và Service mới có12345/4317/4318. Kiểm tài nguyên thật giúp phân biệt trạng thái Healthy của workload cũ với cấu hình mong muốn chưa được áp dụng.
+
+Ở release app mới, `Synced/Suspended`, operation Succeeded và Rollout Paused/BlueGreenPause là trạng thái chờ manual promote có chủ đích. Sau smoke preview rồi promote, năm Rollout Healthy và app Synced/Healthy. Không retry sync hoặc sửa health customization chỉ để che pause bình thường.
+
 ## Gợi ý trả lời phỏng vấn
 
 > Em từng thấy tài nguyên Healthy nhưng phase vẫn Failed. Em phát hiện đây là kết quả lần sync cũ nên bổ sung run ID và đối chiếu đúng operation mới. Cách này tránh cả báo lỗi nhầm lẫn báo thành công từ kết quả cũ.

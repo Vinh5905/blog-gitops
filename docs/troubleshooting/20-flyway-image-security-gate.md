@@ -33,6 +33,8 @@ Security gate phải dẫn tới sửa image, không chỉ đổi threshold. Mig
 
 ## Bằng chứng / nơi đối chiếu
 
+**Sự cố mới ngày 11/12 được tách ở [hồ sơ40](40-trivy-glibc-runtime-migration.md):** glibc cũ trong shared migration base, app PR gate xanh nhưng main migration gate đỏ. Không gộp việc vá user/runtime/JDBC lịch sử ở hồ sơ này với bản vá glibc mới hoặc nói PR migration gate đã được triển khai.
+
 Source CHANGELOG17/11; migration-release artifacts của các release đã publish.
 
 [Quay lại danh mục](README.md)
