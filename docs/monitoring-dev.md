@@ -470,3 +470,129 @@ Script đăng ký/đăng nhập qua gateway preview rồi gửi GET /api/post/ge
 Người vận hành promote gateway và xác nhận năm Rollout Healthy/Ready=1: api-gateway-server 8f45fd575, blog-client 769985674d, commentservice 5dbd5bc87f, postservice 86894b5d7c, userauthservice 557cdf8595. Application blogapp-dev Synced/Healthy. Người vận hành xác nhận riêng smoke HTTPS sau khi promote gateway bật Agent đã PASS; phân biệt với bài HTTPS trước khi bật tracing.
 
 Đã nghiệm thu: Agent 2.34.0 nạp ở bốn app, HTTP/JDBC Post preview, propagation Gateway → Post → JDBC cùng trace, CRUD/JWT/ownership trên preview, promotion có kiểm soát và smoke HTTPS trên active. Sampling dev hiện vẫn là 1.0; chưa nghiệm thu log correlation, overhead dưới tải, độ bền trace sau restart/restore hoặc SLO. Ưu tiên tiếp theo là liên kết trace với log Loki, sau đó đánh giá sampling và tài nguyên bằng dữ liệu đo. Docs cập nhật trong working tree; chưa commit/push các bằng chứng vận hành mới.
+
+### Chuẩn bị liên kết log và trace — 11/12/2026
+
+Các bằng chứng tracing và hồ sơ troubleshooting phía trên đã được commit trong PR #27, merge d781384f91f3b04c2bd33ef50d382dbaa99c6aff; CI PASS. Dòng chưa commit/push ở mốc trước là trạng thái lịch sử, không phải trạng thái mới nhất.
+
+PR #28 merge 9c81116b6f21b3a06dea9744759962fbee9cf5f1, CI run48750713170 PASS: Loki derived field lấy trace_id từ dòng log và liên kết datasource tempo; Tempo tracesToLogsV2 ánh xạ service.name sang service_name, lọc namespace blogapp-dev và Trace ID, mở rộng cửa sổ hai phút trước/sau span. Biến Grafana giữ dạng escape $$ trong provisioning.
+
+PR #29 merge da68ba1f62ca777b4acde19b3a379f8dd51e2b9d, CI run48751740032 PASS: helper tracing thêm LOGGING_PATTERN_LEVEL in trace_id/span_id/trace_flags từ Logback MDC. App/config Helm lint/render đã đạt; biến chỉ ở bốn container app Java, không ở init/migration/frontend; tracing disabled cho manifest giống baseline. Chưa có output live xác nhận rollout mới hoặc reload datasource cho hai PR này; không coi merge/CI là bằng chứng nghiệm thu runtime.
+
+Đã chuẩn bị đề xuất ApiRequestLoggingFilter: gateway dùng WebFilter với Mono.defer, ba backend dùng OncePerRequestFilter. Logger ghi event=http_request_received và method cho API /api/, bỏ qua management endpoints; không ghi URL/query/header/body hoặc tự gắn trace_id. Giữ nguyên delegation và lỗi downstream. Đây là event nhận request, không phải access log xác nhận response hoàn tất hoặc đo latency.
+
+Đề xuất được thử offline bằng JDK17 trên bản sao tạm của bốn module, không sửa source thật: 12 unit tests PASS, ba test/module cho log API không chứa dữ liệu request nhạy cảm, bỏ qua management và giữ lỗi downstream; test gateway còn kiểm log chỉ phát sinh khi subscribe. Các test không chạy Java Agent, không chứng minh MDC hoặc correlation end-to-end. Còn chờ người vận hành thêm code/tests, full verify/Compose smoke, source PR/CI/release, sau đó kiểm preview và liên kết Loki↔Tempo bằng request thật trước promote.
+
+### Request logger đã được bổ sung và kiểm thử local
+
+Theo yêu cầu triển khai trực tiếp của người vận hành, đã hoàn thiện bốn ApiRequestLoggingFilter và bốn test class trong repo source trên feat/api-request-logging; giữ hai implementation gateway/Post người vận hành đã nhập. Full scripts/verify.sh trên working tree với JDK17 PASS: 44 policy tests, 44 Java unit/integration tests gồm 12 test logger mới, các coverage gate, hai frontend tests và production build. npm còn hai moderate findings đã được ghi nhận trước đó; không đổi dependency/scan policy.
+
+Đã rebuild bốn image Java và chạy docker compose up --build -d --wait; sáu container healthy. scripts/smoke-test.sh PASS cùng-origin signup/login, CRUD post/comment, malformed JWT, ownership và cleanup post/comment; còn hai synthetic smoke accounts trong database local.
+
+Kiểm thêm MDC bằng Agent thật trên bốn container local với override tạm, LOGGING_PATTERN_LEVEL giống GitOps và cả ba OTLP exporter tắt. Gửi ba HTTP200 qua frontend/gateway, đọc log event=http_request_received và xác nhận Trace ID khớp giữa gateway và từng backend: UserAuth 11d156591a2ff44043ceff1f95204552, Post d44b6d383b56ff7f08d90ab9cdc33c9f, Comment 6da04180bc6b4d62cc2907349f60b133. Các event có span_id hợp lệ và sampled flag. Kiểm này chứng minh local Agent/MDC và Trace ID nhất quán, không chứng minh trace được ingest vào Tempo hoặc liên kết Grafana đã hoạt động trên dev.
+
+Đã khôi phục môi trường Compose gốc sau bài Agent, sáu container healthy và giữ nguyên volume MySQL. Source CHANGELOG được cập nhật bằng kết quả thật. Còn chờ commit/push, source PR/CI/release và kiểm preview/correlation trên dev trước promote; chưa có thay đổi AWS/Kubernetes trong batch này.
+
+### Request logger đã qua PR CI
+
+Đã commit/push source 98e7166ab0060c8360a5e5486f6ee117fa3d43b9 và mở [source PR #20](https://github.com/Vinh5905/blog_app_microservices/pull/20). [CI run48756173038](https://github.com/Vinh5905/blog_app_microservices/actions/runs/48756173038) hoàn tất success tại đúng head: bốn Java verifies, Backend test gate, frontend gate, bốn Sonar analyses và Sonar quality gate, Trivy source/image, Gitleaks đều PASS. Sonar báo 100% coverage trên new code của cả bốn module; không nhầm với tổng project coverage.
+
+Ba job publish application images, publish migration images và Open dev GitOps PR bị skip ở event pull_request đúng thiết kế; kết quả PR không chứng minh image release đã xuất bản. PR #20 đã chuyển từ draft sang Ready for review, chưa merge ở mốc kiểm tra. Còn chờ merge source, main release và GitOps image-update PR, rồi nghiệm thu preview/Loki↔Tempo trên dev trước promote. Không có thay đổi code hoặc thao tác cluster trong lần kiểm CI này.
+
+Source PR #20 sau đó đã merge tại bbb17666abfab940483f5adcbbbbf7b74aa13ebe. Main run48757499484 được kích hoạt theo event push; đang theo dõi phát hành và GitOps image-update PR. Merge source không tự chứng minh tám image đã publish hoặc môi trường dev đã cập nhật.
+
+Main attempt1: các Java/frontend/Sonar/Gitleaks/Trivy gate PASS. Đọc artifact Trivy16508350197 xác nhận năm app report không có HIGH/CRITICAL tại lần scan này. Publish verified images thất bại ở cosign sign gateway vì POST https://rekor.sigstore.dev/api/v1/log/entries trả HTTP500, unexpected result from transparency log. Bước upload completed release manifest bị skip; migration publication và GitOps PR cũng skip. Đây là bằng chứng lỗi lời gọi Rekor trong run, không suy ra một sự cố toàn cầu hoặc code logger sai.
+
+Đã đối chiếu main vẫn đúng source SHA và yêu cầu rerun-failed-jobs, GitHub trả201, run sang attempt2. Giữ gate và signature verification, không dùng tlog-upload=false hay bỏ qua lỗi ký. Chưa có verified release hoàn chỉnh ở mốc attempt1 dù gateway image có thể đã push trước khi ký lỗi.
+
+Attempt2 cũng thất bại tại cosign sign cùng gateway digest daef59f0e82811692610cc89ac0048c8aab356f2acf8941cf6a95c2c6e8b0dbd: Rekor API v1 trả HTTP500, unexpected result from transparency log; job149893687013. Publish migration và Open dev GitOps PR tiếp tục skip. Không retry vô hạn, không sửa code logger hoặc hạ security gate theo lỗi này. Chưa có completed release manifest cho run48757499484 nên không đưa digest push dở vào GitOps hoặc promote preview mới.
+
+Đối chiếu [thông báo Sigstore về Rekor evolution](https://blog.sigstore.dev/rekor-evolution/) không cho cơ sở kết luận Rekor v1 đã bị tắt hoặc bắt buộc đổi endpoint; thông báo hardening tháng11 cũng nêu Cosign thông thường không cần thay đổi. Trang status được truy cập có mốc cập nhật cũ hơn thời điểm lỗi nên không dùng nó để phủ nhận HTTP500 trong log hoặc khẳng định outage toàn cầu. Nguyên nhân bên trong dịch vụ/khả năng tương thích vẫn chưa được chốt. Cần kiểm lại dịch vụ rồi retry phần publish trên source/release còn hợp lệ; có thể tiếp tục nghiệm thu dev chỉ sau khi publication, signing và GitOps PR đều đạt.
+
+
+### Signing retry attempt 3 — 12/12/2026
+
+Run48757499484 attempt3 thất bại tại UserAuth provenance: Cosign không decode được JSON khi lấy GitHub OIDC token (invalid character u), khác lỗi Rekor500 của hai attempt trước. Migration/GitOps PR tiếp tục skip; chưa có logger release hoàn chỉnh. Đã chuẩn bị helper retry giới hạn cho publisher app/migration và thử trong review tree tạm: 51 Python policy tests PASS, migration step bash -n PASS; chưa sửa source thật, chưa chạy ký/OIDC thật hoặc full application verify cho đề xuất này. Chi tiết/boundary trong troubleshooting/44-cosign-rekor-http-500.md. Run cũ không nhận code retry mới; chờ copy/review/merge và release run mới trước nghiệm thu Loki–Tempo trên dev.
+
+
+Bản retry sau đó đã được áp dụng theo yêu cầu: source commit f61c859, draft PR #21. Full verify PASS (52 policy, 44 Java không skip, hai frontend tests/build), YAML/Bash/diff checks PASS. Backend CI tự chạy theo pull_request: run48856355635 đang chạy ở mốc kiểm tra; chưa coi là remote OIDC/Rekor recovery hoặc logger release thành công. Chi tiết nằm trong hồ sơ troubleshooting44.
+
+
+### Publication đã phục hồi — chờ GitOps PR31
+
+Source PR21 merge e947c8b; main run48857934698 attempt1 hoàn tất success đủ18jobs. Đã đối chiếu artifact: năm app signature/SBOM/provenance verified và ba migration signature evidence, tám digest khớp GitOps PR31 head3cf5a44. PR31 chỉ đổi release-values.yaml, Helm render gate PASS và mergeable; đang chờ người vận hành merge. App/migration log không có marker retry, nên chưa chứng minh helper đã phải retry trong run này. Chưa có bằng chứng dev sử dụng logger mới hoặc correlation Loki–Tempo đã nghiệm thu sau release này.
+
+
+### Backend green request logger/correlation đã xác minh — 12/12/2026
+
+GitOps PR31 đã sync revision011df05f85fc57ab565a2b102ba57c09ff22f63e. Người vận hành báo smoke trực tiếp backend preview PASS sau khi kiểm preview Service selector và Pod Ready; bài test dùng frontend preview nhưng gọi API trực tiếp UserAuth/Post/Comment preview, không qua gateway preview. Năm Rollout vẫn Paused trước promotion; giảm worker chưa thực hiện.
+
+Read-only SSM d3366c2b-299f-4a85-9f45-8f4f8982b86e kiểm log app trên đúng preview hash và query Tempo/Loki qua ClusterIP. Ba backend đạt logger event=http_request_received với trace_id/span_id hợp lệ, Tempo resource service.name khớp và mỗi trace có ít nhất một log Loki matching namespace/blogapp-dev và service_name:
+
+- UserAuth5995b996c7: trace b175337f6159eaa38bcd873ab74297a4, span82ec780f2a74a0fe.
+- Post779b785f69: trace f176e02b2602f6a0f89cc935bb3a9447, spande25534839815e81.
+- Comment5b4976bd5f: trace496e8b3672e1b688a35d48349d43abba, spanc40033ba835ada00.
+
+Audit tổng thể trả Failed vì gateway preview6dd7fd44d chưa có request event trong cửa sổ đọc. Đây chưa phải bằng chứng logger gateway lỗi: bài smoke trực tiếp chưa tạo traffic qua gateway green. Không ghi PASS cho cả bốn hoặc propagation xuyên service. Chưa có bằng chứng Grafana click-through cho release này. Bước tiếp: người vận hành promote ba backend đã smoke PASS, kiểm gateway preview qua routed APIs, xác minh cùng trace gateway/backend rồi promote gateway/frontend có kiểm soát; chờ old replicas scale0/HTTPS và đánh giá capacity trước scale-in.
+
+
+Người vận hành sau đó xác nhận ba backend Healthy và active=preview: Comment5b4976bd5f, Post779b785f69, UserAuth5995b996c7. Gateway vẫn Paused6669dcb4dd→6dd7fd44d, frontend Paused769985674d→7557d5d787. Bước được chuẩn bị tiếp là smoke qua gateway preview, trong khi kiểm HTML qua frontend preview; mọi API giữ BLOG_URL trỏ gateway preview và không rewrite sang backend trực tiếp. Chưa có kết quả gateway smoke/cross-service correlation hoặc promotion gateway/frontend cho release này. Ba worker vẫn giữ nguyên trong quá trình nghiệm thu.
+
+
+### Gateway green propagation và log correlation PASS — 12/12/2026
+
+Người vận hành xác nhận smoke gateway preview PASS: frontend preview được kiểm HTML, toàn bộ API CRUD/JWT/ownership đi qua gateway preview đến backend active mới. Read-only SSM f05bda0d-9eb1-45d9-be3f-089c5b2f605c Success đối chiếu request log trên đúng gateway6dd7fd44d và ba backend mới: mỗi cặp có cùng Trace ID; Tempo trả trace có cả hai service.name, Loki trả log của cả hai service_name trong namespace blogapp-dev.
+
+- Gateway→UserAuth5995b996c7: trace48aa1b30918f2818deb05bd4a5f96964.
+- Gateway→Post779b785f69: tracefc5b4d4e3c5b7ef5e90b4dd28ae97426.
+- Gateway→Comment5b4976bd5f: trace907c6443061e1db71692229bab4a7c0a.
+
+Đây là bằng chứng live API về logger/MDC, propagation và ingestion/search cả trace và log; chưa kiểm thao tác click derived-field/tracesToLogs trong Grafana UI cho release này, chưa benchmark/restore. Không ghi thiếu gateway event của bài smoke trực tiếp trước đó thành lỗi logger.
+
+Bước tiếp được hướng dẫn: người vận hành promote gateway6dd7fd44d và frontend7557d5d787, chờ ReplicaSet blue cũ scale0 theo delay180s, chạy HTTPS smoke và đọc RAM/request mới. Chưa promote, giảm worker hoặc xác nhận HTTPS cho release này tại mốc ghi nhận.
+
+
+### Promotion và HTTPS release logger hoàn tất
+
+Người vận hành xác nhận gateway6dd7fd44d và frontend7557d5d787 đã promote; năm ReplicaSet blue cũ scale0. Full smoke HTTPS trên dev PASS: frontend, signup/login hai tài khoản, CRUD post/comment, malformed JWT401, ownership403 và cleanup post/comment. Năm Rollout Healthy/desired=current=up-to-date=available=1, Application Synced/Healthy. Đây là nghiệm thu chức năng ở tải nhẹ cho release GitOps011df05, không phải benchmark/SLO.
+
+Theo yêu cầu giảm còn hai worker, đã drain worker1b188 (i-06fa9d03ab97958dd) bằng eviction/PDB, giữ PVC. SSM6d8671b8-82ee-495e-a20c-57e3d0ac2654 Success; SSM ecc451e0-ad4e-49f4-8997-383f5de954e6 Success xác nhận mọi workload Ready trên hai node còn lại, năm PVC Bound, không attachment trên node drained. Tempo chuyển sang1b202 với đúng EBS vol-0aa6b28260781e28f; AWS API xác nhận attached vào i-02c6d0922d4235bfb. Trace fc5b4d4e3c5b7ef5e90b4dd28ae97426 trước khi chuyển vẫn truy vấn được sau restart. Grafana databaseok, Prometheus/Alertmanager/Loki/Tempo readiness và public HTTPS đều200. RAM snapshot remaining1a70%/1b61%; chưa benchmark tải.
+
+Đã yêu cầu ASG terminate đúng instance drained với decrement desired2→1, activity6ca6899a-ec0c-0ca4-de77-2e4a0c1a0a88. Tại mốc ghi nhận đang theo dõi lifecycle/termination; chưa ghi hoàn tất hai worker cho đến khi AWS và Kubernetes được kiểm tra cuối. Không apply Terraform working tree, không force detach/delete PVC, không thay Secret hoặc release digest trong thao tác scale-in.
+
+
+### Scale-in về baseline hai worker đã hoàn tất
+
+AWS activity6ca6899a-ec0c-0ca4-de77-2e4a0c1a0a88 Successful/100: instance1b188 terminated, rootEBSvol-0b49c4ded335f9ae3 deleted. ASG1a/1b đều min1/desired1/max2 và đúng một worker InService/Healthy. SSMdd1aedf0-9db0-40b7-8f1d-163471417b27 Success dọn Node cũ chỉ sau khi AWS đã terminated/không volume, xác nhận còn control plane + worker1a229 + worker1b202 đều Ready và không pressure. Tất cả workload Ready; năm Rollout Healthy/một replica, BlogApp Synced/Healthy; năm PVC Bound và năm VolumeAttachment attached=true; bốn app scrape job up1, publicHTTPS200. Worker RAM snapshot70% và65%, không phải benchmark.
+
+Full smoke HTTPS sau khi chuyển Pod SSM3334eb45-1b74-48f4-b041-3d7fa6428a23 PASS, bao gồm JWT/ownership và post/comment cleanup. Hai synthetic accounts còn lại; script tạm đã dọn. Tempo vẫn đọc được trace cũ sau chuyển đúng EBS sang node1b202. Bằng chứng này xác nhận một lần di chuyển Pod/PVC và lưu trace, không thay thế backup/restore drill hoặc cam kết không mất dữ liệu trong mọi sự cố. Chi tiết capacity/lifecycle trong blog-infra/docs/dev-power-state.md. Chưa kiểm Grafana click-through mới, load/sampling/overhead, HPA/CA hoặc backup/restore; chưa xác định trigger heartbeat cũ.
+
+
+### Grafana UI: Loki → Tempo mở đúng trace
+
+Người vận hành gửi ảnh Grafana Explore split Loki|Tempo sau hướng dẫn click View trace. Loki đang lọc trace_id=fc5b4d4e3c5b7ef5e90b4dd28ae97426; Tempo mở đúng ID đó, root api-gateway-server DELETE posts HTTP204, Services2/Spans11, duration28.98ms; có PostService DELETE /api/post/deletePost/{postId} và các repository/JDBC/transaction spans. Đây là bằng chứng UI mở đúng trace từ log; màu span của PostService không tự chứng minh lỗi vì ảnh cho HTTP204. Chưa có ảnh/output xác nhận nút Related logs hoặc Logs for this span mở ngược về Loki với đúng Trace ID; giữ chiều Tempo→Loki pending.
+
+
+### Grafana UI: Tempo → Loki đã xác nhận, hoàn tất liên kết hai chiều
+
+Ảnh tiếp theo của người vận hành sau click Related logs cho thấy query ref t2l:custom tự sinh: {namespace="blogapp-dev", service_name="api-gateway-server"} |= "trace_id=fc5b4d4e3c5b7ef5e90b4dd28ae97426". Loki trả một dòng ApiRequestLoggingFilter event=http_request_received method=DELETE, trace_id đúng, span_id/trace_flags hiện diện. Một dòng phù hợp vì query chỉ chọn service gateway, không phải cả hai service. Cửa sổ query bao quanh thời điểm span (khoảng02:58–03:02 theo UI), phù hợp provisioning time shifts ±2m.
+
+Đã có bằng chứng UI cả Loki→Tempo và Tempo→Loki cho cùng trace; giữ bằng chứng API trước đó về cả ba cặp gateway/backend. Luồng debug log–trace cho release này đã nghiệm thu ở tải nhẹ. Phần observability còn lại: unit tests/controlled evaluation cho ba rule thật, baseline load/sampling/resource overhead, durability/restore và SLO; Slack delivery FIRING/RESOLVED đã có bằng chứng riêng, chưa thay thế nghiệm thu rule thực tế. HPA/CA và blue-green analysis/rollback là các chặng tiếp, không ghi đã hoàn tất chỉ từ UI correlation.
+
+
+### Baseline rule và đề xuất offline unit tests
+
+Người vận hành đọc /api/v1/rules xác nhận BlogAppMetricsUnavailable, BlogAppHighHttp5xxRate và BlogAppHighHttpLatency đều health=ok/state=inactive. Đây là bằng chứng nạp/evaluate bình thường, không tự chứng minh threshold/for/false-positive hoặc Slack delivery của từng rule.
+
+Đã chuẩn bị đề xuất ci/test-alert-rules.py trong review tree tạm, chưa sửa code/CI thật. Runner trích đúng monitoring/blogapp-alerts PrometheusRule từ source hoặc manifest Kustomize, sinh dữ liệu/expected alerts độc lập và dùng pinned promtool3.16.0 (image digest e04987641b57704f408e31f6373ba4138ecf27cb4a165d24aabb6c38fddd0f06), Docker networknone. promtool check rules và test rules PASS29 scenarios cả khi đọc file rule nguồn và output Kustomize thật.
+
+Coverage: cả bốn service down/absent và for2m; một target blue-green khỏe thì không alert; transient scrape failure và recovery; 5xx threshold/traffic>=20/for2m, 401/actuator/namespace exclusion, zero traffic, weighted aggregation/counter reset; p95>1s/for5m, low traffic/management exclusion/transient/recovery. Mỗi checkpoint kiểm cả ba alert để phát hiện alert ngoài mong đợi; annotations/labels cố định theo yêu cầu, không lấy expected output từ actual rule. promtool mô phỏng thời gian, không cần sleep các khoảng for thật.
+
+Mutation checks trên bản sao tạm đã reject năm regression: availability for2m→1m, max→min, 5xx5%→20%, bỏ minimumtraffic20→0 và latency1s→3s. Đề xuất CI chỉ thêm một step sau Validate exported dashboard/trước Scan Kubernetes manifests, gọi runner với rendered/monitoring.yaml; YAML parse và so sánh chỉ thêm step PASS. Không truy cập cluster, không gửi alert/Slack, không sửa rule live hoặc code repo. Còn chờ người vận hành copy/test/push, PR CI và bài kiểm controlled detection/routing của rule thật; unit test không thay live alert delivery.
+
+
+### Người vận hành đã thêm offline rule tests
+
+Trên branch test/blogapp-alert-rules, người vận hành thêm ci/test-alert-rules.py và CI step. Local run do người vận hành cung cấp PASS29 scenarios. Đã review actual file: fixture và pinned image khớp đúng bản đã thử; chạy lại actual runner với output Kustomize thật PASS29. Bản sao rule sửa max→min làm runner trả nonzero, chứng minh lỗi rule sẽ chặn CI. Workflow YAML parse PASS; step nằm sau render monitoring, setup Python và Install Checkov, trước scan manifests, nên dependencies/input đã có sẵn. Không cần đổi vị trí chỉ vì step đang đứng trước Validate exported dashboard.
+
+Code/CI chỉ bổ sung tests, không sửa rule live, application hoặc resource AWS. git diff --check PASS; cảnh báo LF/CRLF của hồ sơ43 không phải lỗi whitespace. Chưa commit/push hoặc có PR CI cho batch này tại mốc review; hướng dẫn tách commit code/tests và commit các bằng chứng docs đã cập nhật.
