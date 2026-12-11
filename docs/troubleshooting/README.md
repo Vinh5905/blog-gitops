@@ -105,7 +105,7 @@ Ba hồ sơ trên có lệnh chi tiết và vấn đáp sâu. Các hồ sơ còn
 | [24. Publish image lên GHCR lỗi EOF sau khi các gate đã xanh](24-publish-ghcr-eof.md) | Đã phục hồi bằng retry failed jobs |
 | [25. Job Open dev GitOps PR fail ở GitHub compare API](25-gitops-pr-compare-api-failed.md) | Đã phục hồi bằng retry có đối chiếu release |
 | [44. Cosign ký image lỗi Rekor HTTP 500 và OIDC JSON](44-cosign-rekor-http-500.md) | Bounded retry có test; main release, GitOps và preview/HTTPS/correlation đã đạt; run xanh không có marker retry |
-| [45. Promtool PASS Windows nhưng CI Linux permission denied](45-promtool-linux-temp-permissions.md) | Đã tái hiện UID/permission và kiểm chmod0755/0644; chờ copy/push và CI head mới |
+| [45. Promtool PASS Windows nhưng CI Linux permission denied](45-promtool-linux-temp-permissions.md) | Đã sửa chmod0755/0644, CI Linux29scenarios/Checkov PASS; PR32 đã merge |
 | [28. Không thấy workflow sau push: phân biệt trigger, job filter và trễ GitHub](28-workflow-khong-chay-filter-docs.md) | Đã phân biệt trigger/filter và hoàn tất CI liên quan |
 
 ### Terraform và Git
