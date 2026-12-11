@@ -36,6 +36,10 @@ spec:
       containers:
         - name: app
           image: {{ $image | quote }}
+          {{- if $.Values.tracing.enabled }}
+          env:
+            {{- include "blogapp.tracingEnv" (dict "root" $ "serviceName" "api-gateway-server") | nindent 12 }}
+          {{- end }}
           envFrom:
             - configMapRef:
                 name: blogapp-api-gateway-server-config

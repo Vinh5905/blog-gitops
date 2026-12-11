@@ -1,0 +1,25 @@
+{{- define "blogapp.tracingEnv" -}}
+{{- $root := .root -}}
+- name: JAVA_TOOL_OPTIONS
+  value: "-javaagent:/app/opentelemetry-javaagent.jar"
+- name: OTEL_SERVICE_NAME
+  value: {{ .serviceName | quote }}
+- name: OTEL_EXPORTER_OTLP_ENDPOINT
+  value: {{ required "tracing.endpoint is required when tracing is enabled" $root.Values.tracing.endpoint | quote }}
+- name: OTEL_EXPORTER_OTLP_PROTOCOL
+  value: "http/protobuf"
+- name: OTEL_TRACES_EXPORTER
+  value: "otlp"
+- name: OTEL_METRICS_EXPORTER
+  value: "none"
+- name: OTEL_LOGS_EXPORTER
+  value: "none"
+- name: OTEL_PROPAGATORS
+  value: "tracecontext,baggage"
+- name: OTEL_TRACES_SAMPLER
+  value: "parentbased_traceidratio"
+- name: OTEL_TRACES_SAMPLER_ARG
+  value: {{ $root.Values.tracing.samplingRatio | quote }}
+- name: OTEL_RESOURCE_ATTRIBUTES
+  value: {{ printf "deployment.environment.name=%s,k8s.namespace.name=%s" (required "tracing.environment is required when tracing is enabled" $root.Values.tracing.environment) $root.Release.Namespace | quote }}
+{{- end -}}

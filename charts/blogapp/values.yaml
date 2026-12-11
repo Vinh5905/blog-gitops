@@ -33,3 +33,9 @@ secrets: {}
 monitoring:
   enabled: false
   prometheusRelease: monitoring
+
+tracing:
+  enabled: false
+  endpoint: ""
+  environment: ""
+  samplingRatio: "0.1"

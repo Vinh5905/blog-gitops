@@ -142,6 +142,10 @@ Sửa ở cả charts/blogapp/templates/backend-rollouts.yaml và migration-jobs
 
 Hai Job migration timeout tại bước kéo image là vấn đề riêng, chưa có bằng chứng do lỗi truststore hay thiếu tài nguyên. Không tăng deadline, xóa Job hoặc retry liên tục để thay cho kiểm tra tiến độ tải image trên node.
 
+Cập nhật kết quả: PR GitOps #25 đã merge tại 4b195589e580f116a0979f48c9657eb7475f897d. Cả ba migration Job Complete; init Post mới import đủ ba certificate. Sau kiểm preview, smoke API trực tiếp backend và smoke qua gateway preview, người vận hành promote đủ năm service và xác nhận Healthy/Ready=1, Application Synced/Healthy. Khôi phục dịch vụ đã có bằng chứng; thử init chạy lặp trên cluster, kiểm HTTPS và nguyên nhân gốc tải image chậm vẫn cần phân biệt với các bước đã đạt.
+
+Cập nhật tiếp: người vận hành đã xác nhận smoke HTTP/API qua domain HTTPS PASS. Thử restart lặp trên cluster và điều tra nguyên nhân tải image chậm vẫn mở; hiện chưa có bằng chứng để kết luận chúng đã được xử lý triệt để.
+
 **Ba mốc cần nhớ:** truy dependency xuống node → recovery có kiểm soát → xác minh phục hồi, giữ root cause mở.
 
 ## Bằng chứng / nơi đối chiếu
