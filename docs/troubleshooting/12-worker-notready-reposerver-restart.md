@@ -92,7 +92,7 @@ Theo dõi restart count, Node Ready/lease, metrics và một lần sync thật. 
 k uncordon "$affected_node"
 ~~~
 
-Cấu hình requests/placement lâu dài phải sửa ở repo infra sở hữu Argo CD rồi review/deploy. Chưa có bản vá đó được nghiệm thu trong hồ sơ này.
+Cấu hình requests/placement lâu dài phải sửa ở repo infra sở hữu Argo CD rồi review/deploy. Tại mốc 04/12 chưa có bản vá; cập nhật triển khai ngày 11/12 nằm bên dưới.
 
 ## Vấn đáp sâu: tách phục hồi dịch vụ khỏi nguyên nhân gốc
 
@@ -106,7 +106,41 @@ Cấu hình requests/placement lâu dài phải sửa ở repo infra sở hữu 
 
 **Tại sao restart Deployment chuyển được repo-server?** 1a đang cordon, 1b phù hợp và đủ điều kiện scheduling, nên Pod thay thế được đặt ở 1b. Đây là kết quả đã quan sát, không phải bảo đảm rollout restart luôn chọn AZ khác.
 
-**Bản sửa lâu dài đã có chưa?** Chưa nghiệm thu. Cần đo tài nguyên, requests hợp lý, phân bố workload, kiểm journal/runtime và theo dõi tái phát. Không nói “em sửa triệt để bằng reboot” hay “em đã có HA hoàn chỉnh”.
+**Bản sửa lâu dài đã có chưa?** Ngày 11/12 đã merge và triển khai baseline requests/limits cùng topology spread mềm qua infra PR #13. Cần tiếp tục kiểm live resources, đo tài nguyên/I/O và theo dõi tái phát; baseline này chưa chứng minh loại bỏ nguyên nhân gốc. Không nói “em sửa triệt để bằng reboot” hay “em đã có HA hoàn chỉnh”.
+
+## Bằng chứng bổ sung ngày 11/12/2026
+
+Worker mới AZ1a 10.10.10.31 tái diễn NotReady; repo-server liveness probe timeout/refused và kubelet gửi SIGTERM, last exit=143. Lấy log qua kubelet TLS handshake timeout; SSM StartSession báo Standard_Stream nhưng Run Command vẫn trả Success. Vì vậy không suy ra SSM Agent hoàn toàn ngừng hoạt động hoặc lỗi cấu hình chứng chỉ chỉ từ hai thông báo đó.
+
+Chẩn đoán trước reboot ghi nhận load 29.48/18.16/11.96, available RAM khoảng 314MiB, các mẫu vmstat có b=24-31 và wa=52-64%. Root disk dùng 65%, còn khoảng 6.5GiB; kernel query OOM/hung-task/I/O-error trả No entries. Dữ liệu cho thấy nhiều tác vụ chờ I/O và bộ nhớ khả dụng thấp tại thời điểm đo, nhưng chưa xác định tiến trình hoặc thiết bị gây nghẽn, chưa có bằng chứng kernel OOM.
+
+Cordon worker1a và rollout restart chuyển repo-server sang worker1b 10.10.11.6: Pod mới 2/2 Ready, EndpointSlice chỉ có endpoint mới ready=true. Tuy vậy application-controller còn 0/1 và argocd-server CrashLoop trên node1a nên sync Alloy vẫn bị ảnh hưởng. Trùng pending-run/status-run và phase Running xác nhận operation đã được nhận; lỗi ComparisonError cũ không đủ mô tả trạng thái mới.
+
+Người vận hành reboot riêng worker1a, giữ cordon. Sau khi node Ready, graceful restart Redis/server và delete Pod application-controller chờ StatefulSet tạo lại; ba thành phần chuyển sang worker1b và Ready. Không force-delete StatefulSet Pod hoặc detach EBS. Operation Alloy tiếp tục đạt Synced/Healthy/Succeeded.
+
+Infra PR #13, merge 73b618e5d91df30809f65449cdabdee2d3da7746, bổ sung CPU/memory requests, memory limits cho tám container và ScheduleAnyway topology spread dùng nhãn chung Argo CD trên bảy workload. Render chart10.17.1/Kubernetes1.36.6 đã kiểm; người vận hành áp dụng playbook50 và gửi bảy Pod mới Ready/không restart sau khoảng năm phút. Chưa có output kiểm toàn bộ live resource fields nên không thay thế kiểm tra đó bằng render evidence.
+
+Sau phục hồi: worker1a available RAM1.5GiB, load0.21/0.34/0.39, b=0/wa=0 trong bốn mẫu mới; PSI memory0 và I/O gần0. Người vận hành uncordon và xác nhận ba node Ready. RAM worker1a/1b trước uncordon khoảng65%/52%. Topology mềm ưu tiên số Pod, không bảo đảm chia đều RAM, không tự di chuyển Pod đang chạy và không thay cho theo dõi I/O hoặc kiểm tái phát.
+
+## Lỗi ứng dụng phát hiện sau phục hồi: truststore không chạy lại an toàn
+
+Sau khi node đã Ready, ba backend vẫn không Ready. Describe Pod userauth ghi nhận init container rds-truststore CrashLoopBackOff, exit 1 và 39 lần restart. Log xác nhận:
+
+~~~text
+keytool error: java.lang.Exception: Certificate not imported, alias <rds-ca-1> already exists
+~~~
+
+Init container được thực thi lại nhưng truststore.p12 trong emptyDir còn nội dung. Script import vào cùng alias nên lỗi; trạng thái Unknown của container app cũ không đủ để kết luận node còn NotReady. Cần đọc trạng thái và log của từng container.
+
+~~~bash
+k -n blogapp-dev logs userauthservice-6b65fb64b8-pbq8q -c rds-truststore --previous --tail=60
+k get nodes -o wide
+k top nodes
+~~~
+
+Sửa ở cả charts/blogapp/templates/backend-rollouts.yaml và migration-jobs.yaml: ngay sau cd /var/run/blogapp-rds, chạy rm -f -- truststore.p12 rds-ca-*.pem rồi dựng lại từ CA nguồn /rds-ca/rds-ca.pem. Đây là các file sinh ra trong emptyDir; CA nguồn ở volume riêng. Kiểm chứng Docker bằng CA thật và UID 999/10001 đã tái hiện lỗi cũ, xác nhận bản sửa chạy lặp thành công và truststore có đủ ba certificate. Helm render xác nhận đủ sáu workload có bước dọn. Khôi phục trên cluster còn chờ deploy và kiểm tra thực tế.
+
+Hai Job migration timeout tại bước kéo image là vấn đề riêng, chưa có bằng chứng do lỗi truststore hay thiếu tài nguyên. Không tăng deadline, xóa Job hoặc retry liên tục để thay cho kiểm tra tiến độ tải image trên node.
 
 **Ba mốc cần nhớ:** truy dependency xuống node → recovery có kiểm soát → xác minh phục hồi, giữ root cause mở.
 
