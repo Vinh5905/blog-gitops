@@ -472,6 +472,11 @@ def main():
             encoding="utf-8",
         )
 
+        # Allow non-root promtool to read temporary inputs on Linux.
+        path.chmod(0o755)
+        (path / "rules.yaml").chmod(0o644)
+        (path / "tests.yaml").chmod(0o644)
+
         command = [
             "docker", "run", "--rm", "--network", "none",
             "--mount",

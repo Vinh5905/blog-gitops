@@ -596,3 +596,13 @@ Mutation checks trên bản sao tạm đã reject năm regression: availability 
 Trên branch test/blogapp-alert-rules, người vận hành thêm ci/test-alert-rules.py và CI step. Local run do người vận hành cung cấp PASS29 scenarios. Đã review actual file: fixture và pinned image khớp đúng bản đã thử; chạy lại actual runner với output Kustomize thật PASS29. Bản sao rule sửa max→min làm runner trả nonzero, chứng minh lỗi rule sẽ chặn CI. Workflow YAML parse PASS; step nằm sau render monitoring, setup Python và Install Checkov, trước scan manifests, nên dependencies/input đã có sẵn. Không cần đổi vị trí chỉ vì step đang đứng trước Validate exported dashboard.
 
 Code/CI chỉ bổ sung tests, không sửa rule live, application hoặc resource AWS. git diff --check PASS; cảnh báo LF/CRLF của hồ sơ43 không phải lỗi whitespace. Chưa commit/push hoặc có PR CI cho batch này tại mốc review; hướng dẫn tách commit code/tests và commit các bằng chứng docs đã cập nhật.
+
+
+### PR32 CI phát hiện thiếu quyền traverse/read trên Linux
+
+Người vận hành push code/tests c87c6eb và docs031064c; đã mở draft GitOps PR32 tại đúng head031064c7099b44afa80ef1f9ef77e29d293a0dcc. Run48873691043/job150296643158 failure tại Test BlogApp alert rules: promtool stat rules.yaml permissiondenied. Render/setup/Python/Checkov install đạt; scan Checkov chưa chạy vì teststepfail. Thư mục TemporaryDirectory0700 của runner không cho image user nobody65534 đọc qua bind mount; local Windows pass không kiểm được khác biệt này.
+
+Đã chuẩn bị chmod directory0755/files0644 sau khi ghi hai file test, giữ non-root/readonly/networknone. Lab Linux với owner1001 và process nobody tái hiện lỗi trước sửa, PASS3rules/29scenarios sau sửa; fixed proposal với manifest Kustomize thật cũng PASS29. Chưa sửa actual code repo theo quy ước người vận hành copy/paste; chờ copy/push để CI trên head mới. Chi tiết hồ sơ45; chưa coi PR CI xanh hoặc Checkov đã scan.
+
+
+Theo yêu cầu kiểm/push bản sửa permission: đã chuyển chmod thành statements trước command list trong actual ci/test-alert-rules.py, kiểm ast.parse và chạy với actual rendered monitoring manifest:3rules/29scenarios PASS, diff checkPASS. Bản sửa giữ non-root/readonly/networknone và fail-closed; đang chuẩn bị push để CI Linux kiểm lại, chưa ghi CI xanh.
