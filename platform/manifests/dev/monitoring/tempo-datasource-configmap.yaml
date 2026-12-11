@@ -19,3 +19,16 @@ data:
         url: http://tempo.monitoring.svc.cluster.local:3200
         isDefault: false
         editable: false
+
+        jsonData:
+          tracesToLogsV2:
+            datasourceUid: loki
+            spanStartTimeShift: '-2m'
+            spanEndTimeShift: '2m'
+            tags:
+              - key: service.name
+                value: service_name
+            filterByTraceID: false
+            filterBySpanID: false
+            customQuery: true
+            query: '{namespace="blogapp-dev", $${__tags}} |= "trace_id=$${__trace.traceId}"'
