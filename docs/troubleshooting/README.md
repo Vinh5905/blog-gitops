@@ -1,6 +1,6 @@
 # Hồ sơ troubleshooting BlogApp phục vụ phỏng vấn
 
-Cập nhật ngày 04/12/2026, giờ Việt Nam. Có **38 hồ sơ**, mỗi lỗi/tình huống một file Markdown. Tổng hợp từ output người vận hành, các lần cùng debug và tài liệu đã có ở repo GitOps, infra và source. Đây là hồ sơ lịch sử, không phải kết quả kiểm tra live mới.
+Cập nhật ngày **11/12/2026, giờ Việt Nam**. Có **42 hồ sơ**, mỗi lỗi/tình huống một file Markdown; thêm [bảng tổng hợp buổi 11/12](BUOI-11-12-2026.md) để tra toàn bộ lỗi mới và kết quả cuối phiên. Tổng hợp từ output người vận hành, các lần cùng debug và tài liệu GitOps/infra/source. Đây là hồ sơ lịch sử, không phải kết quả kiểm tra live mới.
 
 ## Cách sử dụng khi phỏng vấn
 
@@ -8,17 +8,15 @@ Cập nhật ngày 04/12/2026, giờ Việt Nam. Có **38 hồ sơ**, mỗi lỗ
 
 ## Bắt đầu ở đây: ôn ít nhưng hiểu sâu
 
-Đọc **[PHONG-VAN.md — 4 tình huống chính + 1 dự phòng](PHONG-VAN.md)**. Không cần học thuộc 38 hồ sơ.
+Đọc **[PHONG-VAN.md — ba ca trọng tâm](PHONG-VAN.md)**. Không cần học thuộc 42 hồ sơ. Các ca CSR, CRD, CORS trước đây vẫn được giữ làm dự phòng theo chủ đề.
 
 | Ưu tiên | Tình huống | Điều cần hiểu |
 | --- | --- | --- |
-| 1 | [Kubelet TLS/CSR](05-kubelet-serving-certificate-thieu.md) | Client/serving cert, signer, approver và nghiệm thu node mới |
-| 2 | [CRD monitoring/SSA](09-monitoring-crd-annotation-qua-lon.md) | Annotation limit, spec so với operation, kiểm cả chuỗi reconcile |
-| 3 | [Signup/CORS](16-signup-failed-cors-dev-preview.md) | Browser Origin, allowlist, positive/negative test và green |
-| 4 | [Worker NotReady](12-worker-notready-reposerver-restart.md) | Khoanh vùng nhiều lớp, recovery và giới hạn của root cause |
-| Dự phòng | [Trivy Router/BusyBox](22-trivy-frontend-router-busybox.md) | Source/image inventory, giữ security gate và evidence theo SHA |
+| 1 | [Truststore/init chạy lại](41-rds-truststore-init-restart-alias.md) | Vòng đời emptyDir, idempotency, tái hiện và sửa đủ sáu workload |
+| 2 | [Trivy/glibc/migration](40-trivy-glibc-runtime-migration.md) | Tám image artifact, PR/main khác scope, giữ security gate và release evidence |
+| 3 | [Worker NotReady/Argo CD](12-worker-notready-reposerver-restart.md) | Dependency, Linux pressure, recovery, baseline đã deploy và RCA chưa chốt |
 
-Năm hồ sơ trên có lệnh chi tiết và phần vấn đáp sâu. Những hồ sơ còn lại là kho tra cứu, không phải danh sách bắt buộc ghi nhớ. Các lệnh giả định đúng nơi chạy và helper ở cuối README.
+Ba hồ sơ trên có lệnh chi tiết và vấn đáp sâu. Các hồ sơ còn lại là kho tra cứu, không phải danh sách bắt buộc ghi nhớ. Lệnh giả định đúng nơi chạy và helper ở cuối README.
 
 ## Quy ước về bằng chứng và trạng thái
 
@@ -58,14 +56,15 @@ Năm hồ sơ trên có lệnh chi tiết và phần vấn đáp sâu. Những h
 | [10. Prometheus Operator Running nhưng không tạo Prometheus/Alertmanager](10-operator-running-nhung-khong-tao-statefulset.md) | Đã khắc phục |
 | [37. Metrics cluster có dữ liệu nhưng thiếu metrics của ứng dụng](37-prometheus-app-metrics-security-registry.md) | Đã sửa source/release/PodMonitor, bốn target UP |
 | [38. Grafana sidecar vẫn đọc cả Secret dù muốn chỉ đọc ConfigMap](38-grafana-sidecar-resource-key.md) | Đã sửa key và kiểm bản render |
+| [42. Grafana login: Secret/database và khóa tạm thời](42-grafana-admin-secret-database-lockout.md) | Reset vào đúng DB, xác nhận log khóa tạm thời; đã đăng nhập lại |
 
 ### Kubernetes và AWS
 
 | Hồ sơ | Trạng thái / phạm vi |
 | --- | --- |
-| [12. Worker mất heartbeat, repo-server restart và Metrics API mất khả dụng](12-worker-notready-reposerver-restart.md) | Đã khôi phục dịch vụ; nguyên nhân gốc và phòng ngừa lâu dài còn mở |
+| [12. Worker mất heartbeat, repo-server restart và Metrics API mất khả dụng](12-worker-notready-reposerver-restart.md) | Đã recovery, deploy resource/placement baseline và uncordon; trigger pressure chưa rõ |
 | [13. Session Manager Standard_Stream không mở được và Run Command timeout](13-ssm-standard-stream-run-command-timeout.md) | Đã phục hồi sau reboot worker; nguyên nhân cụ thể chưa xác định |
-| [14. postservice kẹt Init:0/1 do tải image chậm](14-image-pull-cham-postservice-init.md) | Workload đã phục hồi; nguyên nhân mạng cụ thể chưa được chốt |
+| [14. Init, Job/Rollout timeout vì image pull chậm](14-image-pull-cham-postservice-init.md) | Bổ sung Post/UserAuth ngày 11/12; workload phục hồi, nguyên nhân đường tải còn mở |
 
 ### Ứng dụng và release
 
@@ -74,6 +73,7 @@ Năm hồ sơ trên có lệnh chi tiết và phần vấn đáp sâu. Những h
 | [15. Port-forward preview thất bại vì dùng Rollout hash làm hostname](15-bluegreen-hash-khong-phai-ip.md) | Đã sửa cách truy cập preview |
 | [16. Signup failed do cấu hình CORS không có origin dev và preview](16-signup-failed-cors-dev-preview.md) | Đã sửa, kiểm preview rồi promote |
 | [17. Navbar mobile không mở/đóng đúng](17-mobile-navbar-collapse.md) | Bản sửa đã merge và release; không tự nhận là full UI regression |
+| [41. Truststore lỗi alias khi init chạy lại](41-rds-truststore-init-restart-alias.md) | Đã sửa hai template, kiểm lặp Docker và nghiệm thu release/request |
 
 ### Môi trường phát triển
 
@@ -81,8 +81,9 @@ Năm hồ sơ trên có lệnh chi tiết và phần vấn đáp sâu. Những h
 | --- | --- |
 | [18. npm build báo vite is not recognized trên Windows](18-vite-not-recognized.md) | Luồng build đã tiếp tục; thiếu log cài dependencies tại thời điểm lỗi |
 | [26. unittest discover không import được thư mục /d/... trên Git Bash](26-python-unittest-msys-path.md) | Đã sửa verify.sh và kiểm 44 policy tests |
-| [27. Local verify lỗi JaCoCo/Lombok vì dùng JDK 26 thay JDK 17](27-java-local-26-ci-17.md) | CI JDK 17 đã đạt; chưa xác nhận đã đổi JDK mặc định local |
+| [27. Local verify lỗi JaCoCo/Lombok vì dùng JDK 26 thay JDK 17](27-java-local-26-ci-17.md) | Local full verify đạt với JDK 17 portable; giữ JDK mặc định Windows 26 |
 | [31. Lệnh shell hỏng vì sai thư mục, thiếu helper hoặc paste cả prompt](31-shell-cwd-helper-paste.md) | Đã sửa cách chạy; cần duy trì quy ước cho mỗi session |
+| [39. Maven Launcher lỗi vì biến MSYS](39-maven-launcher-msys-no-pathconv.md) | Tái hiện A/B, bỏ biến trong scope Maven; không phải thiếu class trong JAR |
 
 ### CI và bảo mật
 
@@ -94,6 +95,7 @@ Năm hồ sơ trên có lệnh chi tiết và phần vấn đáp sâu. Những h
 | [22. Trivy tiếp tục chặn frontend sau bản vá dependency đầu tiên](22-trivy-frontend-router-busybox.md) | Đã vá đủ theo policy và full PR CI đạt |
 | [23. Docker build lỗi vì Alpine không còn package version đã pin](23-alpine-package-pin-khong-con.md) | Đã sửa pin và base |
 | [36. Checkov CI xanh nhưng baseline vẫn có failed checks](36-checkov-baseline-xanh-nhung-con-findings.md) | Gate áp dụng cho tập policy đã chọn; baseline còn findings |
+| [40. Trivy/glibc và image migration bị bỏ sót](40-trivy-glibc-runtime-migration.md) | Vá đủ runtime, scan/release đạt; PR migration gate chưa thêm |
 
 ### CI và release
 
@@ -126,10 +128,12 @@ Năm hồ sơ trên có lệnh chi tiết và phần vấn đáp sâu. Những h
 
 ## Những việc còn mở ở mốc ghi nhận
 
-1. Sự cố worker 1a: chưa có bằng chứng OOM/kernel/network là root cause. Đã reboot và chuyển repo-server sang 1b; requests/placement lâu dài và việc mở lại scheduling 1a chưa được nghiệm thu. Không nói rollout restart đã tự sửa Helm values trong repo infra.
-2. Tempo: Pod 1/1, PVC 10Gi Bound, Application Synced/Healthy đã có output. Datasource Tempo, pipeline OTLP Alloy và Java Agent chưa được nghiệm thu ở thời điểm bắt đầu viết thư mục này.
+1. Worker1a: đã deploy baseline requests/limits và topology mềm qua infra PR #13, uncordon và xác nhận ba node Ready. Process/device gây nghẽn chưa xác định, chưa chứng minh ngăn tái phát hoặc HA hoàn chỉnh; thiếu full live field dump tám container.
+2. Tracing: datasource Tempo, OTLP Alloy, bốn Java Agent và trace gateway→Post/SQL đã nghiệm thu; sau promote năm Rollout Healthy và smoke HTTPS PASS. Log/trace correlation, sampling/capacity, overhead benchmark, durability/restore và SLO vẫn còn mở.
 3. Logging: đã thấy log postservice trên Loki qua Grafana và Alloy Synced/Healthy. Chưa suy ra mọi namespace, mọi log đều không mất/trùng hoặc có buffering bền vững.
 4. Slack: đã thấy FIRING/RESOLVED từ bài delivery test; không thay nghiệm thu logic cả ba PrometheusRule bằng lỗi ứng dụng thật.
+5. Truststore: script lặp đã thử Docker với UID 999/10001, release và request thật đã đạt; chưa chủ động thử re-execution init trên cluster đang phục vụ. Image pull chậm là lỗi riêng chưa có RCA.
+6. Security: glibc đã vá và release đủ tám digest; build/scan migration trước merge PR là đề xuất chưa triển khai.
 
 ## Quy ước thực hành cho các hồ sơ trọng tâm
 
@@ -183,7 +187,7 @@ sync_reviewed_app() (
     argocd.argoproj.io/refresh=hard --overwrite
   k -n argocd patch application "$application" --type=merge \
     -p "{\"operation\":{\"info\":[{\"name\":\"manual-run\",\"value\":\"$run_id\"}],\"sync\":{\"revision\":\"$revision\",\"syncOptions\":[\"ServerSideApply=true\",\"RespectIgnoreDifferences=true\"]}}}"
-  k -n argocd wait "application/$application" \
+  k --request-timeout=150s -n argocd wait "application/$application" \
     --for="jsonpath={.status.operationState.operation.info[0].value}=$run_id" \
     --timeout=120s
 

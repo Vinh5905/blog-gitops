@@ -27,6 +27,8 @@ Renderer trả lỗi đúng, không báo thành công với một danh sách tà
 
 Kiểm tra cả mã thoát và đầu ra, không chỉ nhìn thông báo cuối lệnh shell. Decrypt thành công không đồng nghĩa Helm render thành công.
 
+**Bổ sung từ ca truststore 11/12:** Helm lint/template PASS chỉ chứng minh chart render được theo bộ values đó; không chứng minh logic init idempotent hoặc đã sửa đủ hai template. Lần đầu thiếu migration template vẫn render hợp lệ. Cần kiểm manifest kỳ vọng và thử thực thi script, xem [hồ sơ41](41-rds-truststore-init-restart-alias.md).
+
 ## Gợi ý trả lời phỏng vấn
 
 > Em kiểm thử CMP bằng một chart cố tình sai cú pháp. Helm báo đúng vị trí lỗi, renderer trả non-zero và không xuất manifest. Em muốn chứng minh lỗi ở bước render không bị biến thành một lần sync rỗng.
