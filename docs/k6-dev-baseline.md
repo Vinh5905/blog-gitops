@@ -6,6 +6,8 @@ Availability alert đã được nghiệm thu bằng lỗi scrape thật, Slack 
 
 Ngày 12/12/2026: người vận hành đã thêm `tests/k6/blogapp-read.js` và cung cấp kết quả ba lượt live: 1 VU/30 giây, 1 VU/3 phút, 3 VU/3 phút. Đã đọc lại actual script: khớp hợp đồng bên dưới. Không tự động chạy bài này trong PR CI.
 
+Script và hồ sơ nghiệm thu đã được merge qua [PR33](https://github.com/Vinh5905/blog-gitops/pull/33), merge SHA `aa66b9f3524ab2962a268027dfbde904d79e834b`. CI48886346620 trên head936a74b PASS. Bước tiếp theo là [blue-green analysis](bluegreen-analysis.md); không tiếp tục tăng VU trong batch chuyển chặng này.
+
 ## Kết quả lượt live đầu tiên: 1 VU / 30 giây
 
 Theo console summary người vận hành cung cấp ngày 12/12/2026:

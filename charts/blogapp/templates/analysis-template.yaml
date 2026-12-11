@@ -1,0 +1,39 @@
+{{- if and (eq .Values.chartMode "app") .Values.monitoring.enabled }}
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: blogapp-revision-metrics
+  namespace: {{ .Release.Namespace }}
+  labels:
+    app.kubernetes.io/part-of: blogapp
+spec:
+  args:
+    - name: namespace
+      value: {{ .Release.Namespace | quote }}
+    - name: service
+    - name: revision
+
+  metrics:
+    - name: revision-scrape-ready
+      initialDelay: 30s
+      interval: 30s
+      count: 3
+      failureLimit: 0
+      consecutiveErrorLimit: 1
+
+      successCondition: len(result) == 1 && result[0] == 1
+
+      provider:
+        prometheus:
+          address: http://monitoring-kube-prometheus-prometheus.monitoring.svc.cluster.local:9090
+          query: |
+            min(
+              up{
+                namespace="{{ "{{args.namespace}}" }}",
+                endpoint="management",
+                job="{{ "{{args.service}}" }}",
+                rollouts_pod_template_hash="{{ "{{args.revision}}" }}"
+              }
+            )
+            or vector(0)
+{{- end }}
