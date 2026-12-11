@@ -1,6 +1,6 @@
 # Hồ sơ troubleshooting BlogApp phục vụ phỏng vấn
 
-Cập nhật ngày **12/12/2026, giờ Việt Nam**. Có **43 hồ sơ**, mỗi lỗi/tình huống một file Markdown; thêm [bảng tổng hợp buổi 11/12](BUOI-11-12-2026.md) để tra toàn bộ lỗi mới và kết quả cuối phiên. Tổng hợp từ output người vận hành, các lần cùng debug và tài liệu GitOps/infra/source. Đây là hồ sơ lịch sử, không phải kết quả kiểm tra live mới.
+Cập nhật ngày **12/12/2026, giờ Việt Nam**. Có **45 hồ sơ**, mỗi lỗi/tình huống một file Markdown; thêm [bảng tổng hợp buổi 11/12](BUOI-11-12-2026.md) để tra toàn bộ lỗi mới và kết quả cuối phiên. Tổng hợp từ output người vận hành, các lần cùng debug và tài liệu GitOps/infra/source. Đây là hồ sơ lịch sử, không phải kết quả kiểm tra live mới.
 
 ## Cách sử dụng khi phỏng vấn
 
@@ -74,7 +74,7 @@ Ba hồ sơ trên có lệnh chi tiết và vấn đáp sâu. Các hồ sơ còn
 | [16. Signup failed do cấu hình CORS không có origin dev và preview](16-signup-failed-cors-dev-preview.md) | Đã sửa, kiểm preview rồi promote |
 | [17. Navbar mobile không mở/đóng đúng](17-mobile-navbar-collapse.md) | Bản sửa đã merge và release; không tự nhận là full UI regression |
 | [41. Truststore lỗi alias khi init chạy lại](41-rds-truststore-init-restart-alias.md) | Đã sửa hai template, kiểm lặp Docker và nghiệm thu release/request |
-| [43. MySQL hết kết nối khi blue-green cùng chạy](43-mysql-connection-budget-bluegreen.md) | Đã xác minh max_connections=60; đề xuất pool 5/1 đã kiểm chart tạm, chưa deploy/promote |
+| [43. MySQL hết kết nối khi blue-green cùng chạy](43-mysql-connection-budget-bluegreen.md) | Pool 5/1 đã deploy, smoke preview/gateway/HTTPS PASS, promote và cleanup blue hoàn tất ở tải nhẹ |
 
 ### Môi trường phát triển
 
@@ -104,6 +104,8 @@ Ba hồ sơ trên có lệnh chi tiết và vấn đáp sâu. Các hồ sơ còn
 | --- | --- |
 | [24. Publish image lên GHCR lỗi EOF sau khi các gate đã xanh](24-publish-ghcr-eof.md) | Đã phục hồi bằng retry failed jobs |
 | [25. Job Open dev GitOps PR fail ở GitHub compare API](25-gitops-pr-compare-api-failed.md) | Đã phục hồi bằng retry có đối chiếu release |
+| [44. Cosign ký image lỗi Rekor HTTP 500 và OIDC JSON](44-cosign-rekor-http-500.md) | Bounded retry có test; main release, GitOps và preview/HTTPS/correlation đã đạt; run xanh không có marker retry |
+| [45. Promtool PASS Windows nhưng CI Linux permission denied](45-promtool-linux-temp-permissions.md) | Đã tái hiện UID/permission và kiểm chmod0755/0644; chờ copy/push và CI head mới |
 | [28. Không thấy workflow sau push: phân biệt trigger, job filter và trễ GitHub](28-workflow-khong-chay-filter-docs.md) | Đã phân biệt trigger/filter và hoàn tất CI liên quan |
 
 ### Terraform và Git
@@ -130,9 +132,9 @@ Ba hồ sơ trên có lệnh chi tiết và vấn đáp sâu. Các hồ sơ còn
 ## Những việc còn mở ở mốc ghi nhận
 
 1. Worker1a: đã deploy baseline requests/limits và topology mềm qua infra PR #13, uncordon và xác nhận ba node Ready. Process/device gây nghẽn chưa xác định, chưa chứng minh ngăn tái phát hoặc HA hoàn chỉnh; thiếu full live field dump tám container.
-2. Tracing: datasource Tempo, OTLP Alloy, bốn Java Agent và trace gateway→Post/SQL đã nghiệm thu; sau promote năm Rollout Healthy và smoke HTTPS PASS. Log/trace correlation, sampling/capacity, overhead benchmark, durability/restore và SLO vẫn còn mở.
+2. Tracing: datasource Tempo, OTLP Alloy, bốn Java Agent, trace gateway→Post/SQL và request logger đã nghiệm thu. Gateway với cả ba backend đã có cùng Trace ID trong log/Tempo/Loki; Grafana UI mở được cả Loki→Tempo và Tempo→Loki. Release mới đã promote, năm Rollout Healthy và HTTPS smoke PASS cả sau scale-in về hai worker. Sampling/capacity, overhead benchmark, durability/restore và SLO vẫn còn mở.
 3. Logging: đã thấy log postservice trên Loki qua Grafana và Alloy Synced/Healthy. Chưa suy ra mọi namespace, mọi log đều không mất/trùng hoặc có buffering bền vững.
-4. Slack: đã thấy FIRING/RESOLVED từ bài delivery test; không thay nghiệm thu logic cả ba PrometheusRule bằng lỗi ứng dụng thật.
+4. Slack: đã thấy FIRING/RESOLVED từ bài delivery test. Bộ promtool offline29 scenarios trên ba rule thật đã PASS local (for/threshold/low traffic/blue-green/recovery); chờ PR CI và controlled detection/routing test. Chưa coi offline test hoặc delivery test tạm là bằng chứng cả ba rule đã phát hiện lỗi ứng dụng thật và gửi Slack.
 5. Truststore: script lặp đã thử Docker với UID 999/10001, release và request thật đã đạt; chưa chủ động thử re-execution init trên cluster đang phục vụ. Image pull chậm là lỗi riêng chưa có RCA.
 6. Security: glibc đã vá và release đủ tám digest; build/scan migration trước merge PR là đề xuất chưa triển khai.
 

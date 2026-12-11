@@ -84,6 +84,11 @@ jobs:
             "$RUNNER_TEMP/rendered/app.yaml" \
             "$RUNNER_TEMP/rendered/rollout-pods.yaml"
 
+      - name: Test BlogApp alert rules
+        shell: bash
+        run: |
+          python ci/test-alert-rules.py "$RUNNER_TEMP/rendered/monitoring.yaml"
+
       - name: Validate exported dashboard
         shell: bash
         run: |
