@@ -19,3 +19,7 @@ tracing:
   endpoint: http://monitoring-alloy.monitoring.svc.cluster.local:4318
   environment: dev
   samplingRatio: "1.0"
+
+services:
+  postservice:
+    restartTrigger: "analysis-001"
