@@ -2,6 +2,8 @@
 {{- $root := .root -}}
 - name: JAVA_TOOL_OPTIONS
   value: "-javaagent:/app/opentelemetry-javaagent.jar"
+- name: LOGGING_PATTERN_LEVEL
+  value: "trace_id=%mdc{trace_id} span_id=%mdc{span_id} trace_flags=%mdc{trace_flags} %5p"
 - name: OTEL_SERVICE_NAME
   value: {{ .serviceName | quote }}
 - name: OTEL_EXPORTER_OTLP_ENDPOINT
