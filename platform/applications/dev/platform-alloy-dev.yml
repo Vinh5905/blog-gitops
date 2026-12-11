@@ -69,6 +69,17 @@ spec:
           enableReporting: false
           storagePath: /var/lib/alloy
 
+          extraPorts:
+            - name: otlp-grpc
+              port: 4317
+              targetPort: 4317
+              protocol: TCP
+
+            - name: otlp-http
+              port: 4318
+              targetPort: 4318
+              protocol: TCP
+
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -184,6 +195,63 @@ spec:
               loki.write "local" {
                 endpoint {
                   url = "http://loki.monitoring.svc.cluster.local:3100/loki/api/v1/push"
+                }
+              }
+
+              otelcol.receiver.otlp "traces" {
+                grpc {
+                  endpoint = "0.0.0.0:4317"
+                }
+
+                http {
+                  endpoint = "0.0.0.0:4318"
+                }
+
+                output {
+                  traces = [otelcol.processor.memory_limiter.traces.input]
+                }
+              }
+
+              otelcol.processor.memory_limiter "traces" {
+                check_interval = "1s"
+                limit          = "384MiB"
+                spike_limit    = "96MiB"
+
+                output {
+                  traces = [otelcol.processor.batch.traces.input]
+                }
+              }
+
+              otelcol.processor.batch "traces" {
+                timeout             = "5s"
+                send_batch_size     = 512
+                send_batch_max_size = 1024
+
+                output {
+                  traces = [otelcol.exporter.otlp.tempo.input]
+                }
+              }
+
+              otelcol.exporter.otlp "tempo" {
+                client {
+                  endpoint = "tempo.monitoring.svc.cluster.local:4317"
+
+                  tls {
+                    insecure = true
+                  }
+                }
+
+                sending_queue {
+                  enabled       = true
+                  num_consumers = 2
+                  queue_size    = 128
+                }
+
+                retry_on_failure {
+                  enabled          = true
+                  initial_interval = "1s"
+                  max_interval     = "30s"
+                  max_elapsed_time = "5m"
                 }
               }
 
