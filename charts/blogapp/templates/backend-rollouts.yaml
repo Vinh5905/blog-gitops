@@ -90,10 +90,6 @@ spec:
         - name: app
           image: {{ $image | quote }}
           env:
-            {{- if and (eq $.Release.Namespace "blogapp-dev") (eq $name "postservice") }}
-            - name: MANAGEMENT_ENDPOINTS_WEB_EXPOSURE_INCLUDE
-              value: "health,info"
-            {{- end }}
             - name: SPRING_DATASOURCE_HIKARI_MAXIMUMPOOLSIZE
               value: {{ $.Values.database.pool.maximumPoolSize | quote }}
             - name: SPRING_DATASOURCE_HIKARI_MINIMUMIDLE
