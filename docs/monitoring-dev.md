@@ -606,3 +606,32 @@ Người vận hành push code/tests c87c6eb và docs031064c; đã mở draft Gi
 
 
 Theo yêu cầu kiểm/push bản sửa permission: đã chuyển chmod thành statements trước command list trong actual ci/test-alert-rules.py, kiểm ast.parse và chạy với actual rendered monitoring manifest:3rules/29scenarios PASS, diff checkPASS. Bản sửa giữ non-root/readonly/networknone và fail-closed; đang chuẩn bị push để CI Linux kiểm lại, chưa ghi CI xanh.
+
+
+### Offline rule test PR32 đã merge
+
+Đã kiểm PR32 merged tại8e3ea6d52a48d9357e72c20e4b3d3aaf7e8d66c5. Head sửa96dfde3335beaf3c981379f7b0b1f82f67e5e830 có CI48874997724 success:29promtoolscenarios, dashboard validator/Helm/Kustomize và Checkov24passed/0failed/0skipped/0parsingerrors trên41resources. Bản sửa quyền Linux của hồ sơ45 đã được xác nhận bằng CI thật; các đoạn chờcopy/push ở trước là mốc lịch sử.
+
+Bước được hướng dẫn tiếp là controlled live test BlogAppMetricsUnavailable: dự kiến gây mất scrape management9090 riêng PostService trong khi giữ đường API8080, rồi khôi phục để chứng minh pending/firing/resolved và Slack. Cần preflight NetworkPolicy hiện có và Pod/Prometheus networking trước khi đưa policy test vì policy allow có tính cộng dồn. Chưa tạo fault, NetworkPolicy hoặc gửi alert trong batch xác nhận merge này; hai worker và live rule giữ nguyên.
+
+
+### Live availability alert: FIRING đã tới Slack
+
+Người vận hành chạy scoped PostService metrics drill, nhận PASS real rule FIRING after scrape failure và gửi ảnh Slack [FIRING] BlogAppMetricsUnavailable / Metrics unavailable for postservice / environmentdev / namespaceblogapp-dev. Đã có bằng chứng real scrape-failure detection qua Prometheus→Alertmanager→Slack, khác bài synthetic delivery trước. Chưa khẳng định restore/up1/RESOLVED; đang hướng dẫn xóa policy và kiểm điều kiện phục hồi. Timer fallback8m đã được script arm trước khi tạo policy. Hai rule HTTP5xx và latency chưa có live fault acceptance từ bài này.
+
+
+### Live availability alert drill hoàn tất cả hai chiều
+
+Người vận hành khôi phục scrape và gửi PASS up1/availabilityalertinactive, Podpostservice779b785f69-f6xzs vẫn1/1Running/0restarts, không còn NetworkPolicy trongblogapp-dev. Ảnh Slack xác nhận RESOLVED đúngBlogAppMetricsUnavailable/postservice/environmentdev/namespaceblogapp-dev, sau ảnhFIRINGđã ghi. Đã nghiệm thu live scrape-failure detection và FIRING→RESOLVED quaSlack, không chỉ synthetic delivery. Hai ruleHTTP5xx/p95 vẫn chỉ có29offline scenarios, chưa cólivefaultacceptance.
+
+Bước tiếp đề xuất là smoke/baseline tải nhẹ bằngk6 để đo traffic/error/p95 và tài nguyên trên hai worker hiện tại, trước khi quyết định HPA thresholds hoặc blue-green analysis. Bắt đầu nhỏ để xác minh script/metrics, không coi vài chục request là benchmark/SLO hoặc bằng chứng tối đa chịu tải. Sau đó mới baseline có kiểm soát, analysis/rollback và HPA→CA; kiểm backup nền trước các bài lỗi có chủ ý, giữ restore drills trong phạm vi. Chưa tạo tải, thayreplicas hoặc tăngASG trong batch ghi nhận này.
+
+Đã chuẩn bị script k6 đọc qua gateway: một lần login ở setup, chọn bài viết có sẵn, sau đó GET user/posts/comments với mặc định 1 VU/30 giây. Năm integration cases qua HTTP stub cục bộ đã xác nhận đường thành công và việc chặn login sai, dataset rỗng, HTTP 500, JSON sai cấu trúc. Chưa chạy tải live và chưa thêm JavaScript vào repo thay người vận hành. Xem [runbook k6](k6-dev-baseline.md), đặc biệt lưu console bằng tee thay vì `--summary-export`: phiên bản đã thử có thể ghi JWT trong setup_data của JSON export.
+
+Người vận hành đã thêm actual script và chạy lượt live 1 VU/30 giây: 27 vòng hoàn tất, 81/81 checks đạt, HTTP failure 0/83 tổng và 0/81 request đọc. p95 user54,83ms/posts50ms/comments51,65ms, tốc độ đọc khoảng2,61req/s. Đã đối chiếu actual code với đề xuất. Chưa có số đo tài nguyên trong cùng cửa sổ hoặc kết quả baseline dài hơn; không suy ra capacity/HPA từ lượt nhỏ này. Bước tiếp được hướng dẫn là giữ 1 VU trong3phút và đối chiếu Grafana CPU/RAM/Hikari, chưa chạy tại mốc cập nhật docs.
+
+Lượt1VU/3phút đã được người vận hành chạy:480/480checks,0/482HTTPfailures,160lượt mỗiAPI; p95user52,05ms/posts45,42ms/comments45,17ms. Dashboard rate gateway≈2,66req/s và mỗi backend≈0,89req/s phù hợp luồng gọi;5xx0% ở các điểm có dữ liệu. Snapshot hai worker CPU7%/4%,RAM73%/61%, không phải peak toàn test. Đã giải thích histogram rolling-window p95 khác k6 full-run/client timing; điểmComment≈740ms gần04:48 chưa đủ dữ liệu xác định nguyên nhân. Chi tiết và giới hạn ở runbook k6. Bước tiếp đề xuất3VU/3phút, chưa chạy/chưa thayAWS hoặc replicas.
+
+Lượt3VU/3phút đã hoàn tất,END2026-12-11T22:01:14Z:1425/1425checks,0/1427HTTPfailures,475request mỗiAPI,read throughput≈7,86req/s. p95user65,91ms/posts57,72ms/comments55,78ms; maxHTTP652,98ms chưa xác định nguyên nhân. Snapshot worker CPU7%/5%,RAM73%/63%, không phải peak toàn lượt. Chưa có bằng chứng nghẽnCPU ở snapshot hoặc HTTPfailure ở workload đã đo; chưa kết luận capacity tối đa/pool khỏe. Bước tiếp là đối chiếu Hikari active/pending/max theo lịch sử đúng cửa sổ test và chốt PR cho script/docs; không tiếp tục tăngVU hay thayASG trong batch này.
+
+Ảnh Hikari đã được cung cấp sau lượt3VU: Raw6series cho UserAuth/Post/Comment, pending0 vàmax5 mỗi service; đồ thị hiển thị khoảng04:53–05:07 giữ các giá trị này. Chưa cóactive nên không ghi utilization hay tổng connectionRDS; max là giới hạnpool, không phải số đang mở. Chốt baseline đọc nhỏ1–3VU trong phạm vi đã đo, chuẩn bị commit/push vàPRscript/docs. Không coi đây là capacity test hoặc nghiệm thuHPA.

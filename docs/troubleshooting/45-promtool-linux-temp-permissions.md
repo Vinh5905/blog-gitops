@@ -43,3 +43,8 @@ Em gặp test pass local nhưng fail Linux CI trước khi đọc được rule.
 ## Bản sửa actual đã kiểm trước push
 
 Người vận hành yêu cầu kiểm tra và push. Review phát hiện ba lệnh chmod đã được dán trong list command; đã chuyển thành statements trước command=[...], sau khi ghi đủ hai file. Actual file đã qua ast.parse, promtool check rules và29 scenarios với output Kustomize thật, git diff --check PASS. Không thay UID image, --networknone, mountreadonly hoặc check=True. Chờ CI Linux trên head chứa bản sửa trước khi ghi recovery hoàn tất.
+
+
+## Kết quả CI và merge đã xác nhận
+
+Bản sửa commit96dfde3 đã được push theo yêu cầu. CI48874997724 trên đúng head96dfde3335beaf3c981379f7b0b1f82f67e5e830 success:promtool đủ3rules/29scenarios, dashboard validator và Checkov24passed/0failed/0parsingerrors. PR32 đã merge8e3ea6d52a48d9357e72c20e4b3d3aaf7e8d66c5. Đây là recovery đã xác minh trên runner Linux, thay cho trạng thái chờCI của các mốc trước. Không chạy promtool bằng root hoặc nới quyền Secret để đạt kết quả này.
