@@ -24,7 +24,13 @@ Template đề xuất đo3lần, interval30s, initialDelay30s, failureLimit0; su
 - Query Prometheus thật, chỉ đọc, qua SSM command `2ff2fd90-3002-46c7-b978-d4653bd53ebd`: gateway6dd7fd44d/UserAuth5995b996c7/Post779b785f69/Comment5b4976bd5f đều trả1; Post với revision không tồn tại trả0. Không chỉnh metric, tạo fault hoặc phát tải trong batch này.
 - Chưa deploy template, chưa có AnalysisRun được controller thực thi và chưa nghiệm thu success/failure của gate qua controller. Provider query PASS không thay cho các bước đó.
 
-## Các bước còn lại
+## Nghiệm thu sau khi merge PR #34
+
+Argo CD đã đồng bộ template. Ngày 11/12/2026 theo UTC, `postservice-metrics-test-d288f` đạt Successful với ba mẫu [1] lúc 22:33:03, 22:33:33 và 22:34:03. Với revision không tồn tại, `postservice-metrics-test-gp4cb` đạt kết quả mong đợi là Failed sau 30 giây với [0] lúc 22:35:54. PostService vẫn Healthy và phục vụ revision `779b785f69`.
+
+Script thử độc lập đã thay tham số trong query trước khi tạo AnalysisRun. Bước tiếp theo là thử riêng PostService với `prePromotionAnalysis` và `podTemplateHashValue: Latest`. Khi có bản Green mới, kiểm tra owner của AnalysisRun, hash trùng preview, kết quả đo và active selector trước khi promote. Thay đổi strategy đơn thuần không tạo bản Green mới. Chưa nghiệm thu việc tự động abort.
+
+## Kế hoạch ban đầu
 
 1. Helm lint và render đã đạt trên branch `feat/bluegreen-analysis`. So với chart ở `aa66b9f`, chế độ app thêm đúng một AnalysisTemplate, chế độ config giữ nguyên. Cả ba tham số Argo vẫn còn sau khi render. Tiếp theo là kiểm tra CI trên PR.
 2. Sau merge/sync, kiểm AnalysisTemplate tồn tại rồi chạy AnalysisRun thủ công có tên duy nhất trên revision đang healthy; chạy trường hợp revision không tồn tại để chứng minh không thể PASS khi thiếu metrics. Standalone AnalysisRun không tự abort Rollout.
