@@ -12,7 +12,7 @@ if len(sys.argv) != 3:
 
 source_path = Path(sys.argv[1])
 rendered_path = Path(sys.argv[2])
-dashboard_key = "blogapp-overview.json"
+dashboard_key = source_path.name
 
 source = json.loads(source_path.read_text(encoding="utf-8-sig"))
 
@@ -32,7 +32,7 @@ for resource in yaml.safe_load_all(
 
 if len(configmaps) != 1:
     raise SystemExit(
-        "Expected exactly one ConfigMap containing blogapp-overview.json"
+        f"Expected exactly one ConfigMap containing {dashboard_key}"
     )
 
 embedded = json.loads(configmaps[0]["data"][dashboard_key])
