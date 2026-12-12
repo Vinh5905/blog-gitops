@@ -1,0 +1,32 @@
+{{- if and (eq .Values.chartMode "app") .Values.gatewayHpa.enabled }}
+{{- if gt (int64 .Values.gatewayHpa.minReplicas) (int64 .Values.gatewayHpa.maxReplicas) }}
+{{- fail "gatewayHpa.minReplicas must not exceed gatewayHpa.maxReplicas" }}
+{{- end }}
+apiVersion: autoscaling/v2
+kind: HorizontalPodAutoscaler
+metadata:
+  name: api-gateway-server
+  namespace: {{ .Release.Namespace }}
+spec:
+  scaleTargetRef:
+    apiVersion: argoproj.io/v1alpha1
+    kind: Rollout
+    name: api-gateway-server
+
+  minReplicas: {{ .Values.gatewayHpa.minReplicas }}
+  maxReplicas: {{ .Values.gatewayHpa.maxReplicas }}
+
+  metrics:
+    - type: Resource
+      resource:
+        name: cpu
+        target:
+          type: Utilization
+          averageUtilization: {{ .Values.gatewayHpa.targetCPU }}
+
+  behavior:
+    scaleUp:
+      stabilizationWindowSeconds: 0
+    scaleDown:
+      stabilizationWindowSeconds: 180
+{{- end }}
