@@ -1,6 +1,31 @@
-# Nghiệm thu Blue-Green Analysis cho PostService
+# Nghiệm thu Blue-Green Analysis cho bốn Java service
 
-**Đạt ngày 12/12/2026 · blogapp-dev.** Argo Rollouts chặn revision 12 trước khi chuyển traffic. Blue vẫn phục vụ được qua HTTPS. Sau khi merge [PR #38](https://github.com/Vinh5905/blog-gitops/pull/38), Argo CD đồng bộ lại cấu hình tốt và Rollout trở về Healthy.
+**Kết quả trên dev ngày 12/12/2026.** Cả bốn service đã triển khai Green thật, vượt qua kiểm tra Prometheus và smoke test preview, sau đó được promote thủ công. Riêng PostService đã thử thêm tình huống Green lỗi và xác nhận controller tự abort trước khi chuyển traffic.
+
+## Tổng hợp bằng chứng triển khai
+
+| Rollout | Active trước → sau | AnalysisRun do controller tạo | Lần đo đạt | PR |
+|---|---|---|---|---|
+| postservice | `779b785f69` → `77476489b4` | `postservice-77476489b4-11-pre` | 3/3 | [#36](https://github.com/Vinh5905/blog-gitops/pull/36) |
+| userauthservice | `5995b996c7` → `5bd46b59b6` | `userauthservice-5bd46b59b6-11-pre` | 3/3 | [#41](https://github.com/Vinh5905/blog-gitops/pull/41) |
+| commentservice | `5b4976bd5f` → `854f6f8bc8` | `commentservice-854f6f8bc8-11-pre` | 3/3 | [#42](https://github.com/Vinh5905/blog-gitops/pull/42) |
+| api-gateway-server | `6dd7fd44d` → `79c9d6d54c` | `api-gateway-server-79c9d6d54c-8-pre` | 3/3 | [#43](https://github.com/Vinh5905/blog-gitops/pull/43) |
+
+[PR #40](https://github.com/Vinh5905/blog-gitops/pull/40) mở rộng cấu hình analysis. Thay đổi strategy giữ nguyên Pod template nên chưa tạo Green. Tám lượt chạy độc lập sau đó xác nhận trên từng service rằng revision đang phục vụ trả ba mẫu `[1]` và revision giả trả `[0]`. Bốn kết quả Failed của nhóm này là ca âm tính có chủ đích. Chỉ các lượt có hậu tố `-pre` trong bảng trên mới là bằng chứng của đợt triển khai thành công.
+
+### Trình tự nghiệm thu PR #41–43
+
+1. Mỗi PR đổi `services.<tên>.restartTrigger` thành `analysis-001` cho một service duy nhất, giữ nguyên image digest. PR #43 bổ sung annotation có điều kiện cho Gateway. Khi thử lại, dùng giá trị mới cho service cần thử. Xóa annotation cũng làm thay đổi Pod template.
+2. Sau khi Helm render gate đạt và PR được merge, đối chiếu SHA Argo CD với merge commit. Kiểm tra owner UID của AnalysisRun, namespace, service và revision khớp Green. Chờ ba lần đo thành công và trạng thái `BlueGreenPause`.
+3. Kiểm tra hai Service và EndpointSlice. Active còn trỏ vào Blue, preview có một endpoint Ready đúng Green. Với UserAuth và Comment, gọi trực tiếp Service preview của đối tượng cần kiểm tra và Service active của các backend còn lại. Với Gateway, gửi toàn bộ luồng API qua Gateway preview.
+4. Kiểm thử đăng ký, đăng nhập, tạo và đọc bài viết và bình luận, JWT sai trả 401, xóa dữ liệu của người khác trả 403. Dọn bài viết và bình luận thử. Các tài khoản thử vẫn còn trong database.
+5. Kiểm tra lại selector trước khi promote. Chạy smoke test HTTPS sau mỗi lần chuyển traffic. Chờ ReplicaSet cũ có desired và current bằng 0 và ứng dụng Healthy trước khi triển khai service tiếp theo. Delay cấu hình là 180 giây.
+
+**Đối chiếu cuối đợt.** Argo CD đồng bộ commit `605bc9c342da46f2cd7611aa9f7eda00f2da4225`, trạng thái Synced/Healthy. Cả năm pod ứng dụng đều 1/1 Running, 0 restart. Hai worker dùng 72% và 68% RAM tại lần đo cuối. Kết quả chỉ xác nhận các thời điểm kiểm thử. Chưa đo tính liên tục của traffic hoặc sức chịu tải tối đa.
+
+## Bài thử abort riêng trên PostService
+
+Argo Rollouts chặn revision 12 trước khi chuyển traffic. Blue vẫn phục vụ được qua HTTPS. Sau khi merge [PR #38](https://github.com/Vinh5905/blog-gitops/pull/38), Argo CD đồng bộ lại cấu hình tốt và Rollout trở về Healthy.
 
 | Bài kiểm tra | Bằng chứng | Kết quả |
 |---|---|---|
@@ -11,7 +36,7 @@
 
 ## Thiết kế và phạm vi
 
-[Chart backend](../charts/blogapp/templates/backend-rollouts.yaml) chỉ gắn `prePromotionAnalysis` cho PostService khi bật monitoring. `podTemplateHashValue: Latest` truyền hash Green vào [AnalysisTemplate](../charts/blogapp/templates/analysis-template.yaml). Nếu chỉ lọc theo service, target Blue khỏe có thể khiến phép kiểm tra đạt khi Green chưa có target.
+[Backend](../charts/blogapp/templates/backend-rollouts.yaml) và [Gateway](../charts/blogapp/templates/api-gateway-rollout.yaml) dùng chung [Helm helper](../charts/blogapp/templates/_helpers.tpl). Trong [values dev](../environments/dev/values.yaml), bật `monitoring.enabled`, `monitoring.prePromotionAnalysis.enabled` và liệt kê bốn Java service trong `monitoring.prePromotionAnalysis.services`. Frontend Nginx nằm ngoài phạm vi này. `podTemplateHashValue: Latest` truyền hash Green vào [AnalysisTemplate](../charts/blogapp/templates/analysis-template.yaml). Nếu chỉ lọc theo service, target Blue khỏe có thể khiến phép kiểm tra đạt khi Green chưa có target.
 
 ```promql
 min(up{namespace="blogapp-dev", endpoint="management", job="postservice",
@@ -89,9 +114,21 @@ k -n blogapp-dev get analysisrun postservice-6b87c69694-12-pre -o yaml
 
 AnalysisRun cũ vẫn có thể hiển thị Failed sau khi hệ thống phục hồi. Xem hash, thời gian và trạng thái Rollout hiện tại trước khi quyết định xử lý. Nếu active bất ngờ trỏ vào revision lỗi hoặc không có endpoint Ready, dừng nghiệm thu và kiểm tra Service, Pod, sự kiện Rollout. Không dùng promote để bỏ qua lỗi.
 
-## Phạm vi tiếp theo
+## Kiểm tra lại bốn service
 
-Kiểm tra nhãn Prometheus trên UserAuth, Comment và Gateway trước khi mở rộng từng service. Kiểm tra riêng template Gateway vì vòng lặp `backendServices` chỉ có ba backend dùng MySQL. Trước khi thử HPA, tính ngân sách RAM và kết nối MySQL khi Blue và Green cùng tồn tại.
+Đối chiếu trên control plane bằng các lệnh chỉ đọc sau. Các AnalysisRun lịch sử có thể đã được controller dọn theo chính sách lưu trữ.
+
+```bash
+k -n blogapp-dev get rollouts.argoproj.io -o 'custom-columns=NAME:.metadata.name,PHASE:.status.phase,ACTIVE:.status.blueGreen.activeSelector,PREVIEW:.status.blueGreen.previewSelector'
+k -n blogapp-dev get analysisruns -l test-suite=java-scrape
+for run in postservice-77476489b4-11-pre userauthservice-5bd46b59b6-11-pre commentservice-854f6f8bc8-11-pre api-gateway-server-79c9d6d54c-8-pre; do
+  k -n blogapp-dev get analysisrun "$run" -o jsonpath='{.metadata.name}{" "}{.status.phase}{" "}{.spec.args}{" "}{.status.metricResults[0].measurements[*].value}{"\n"}'
+done
+```
+
+## Bước tiếp theo
+
+Thử HPA cho API Gateway trước. Kiểm tra quyền AppProject, quyền quản lý số replica giữa Argo CD và HPA, dung lượng RAM khi Blue và Green cùng tồn tại. Tính ngân sách kết nối MySQL trước khi mở rộng sang backend.
 
 ## Ghi chú hạ tầng trước bài thử
 
