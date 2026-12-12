@@ -34,3 +34,5 @@ services:
     restartTrigger: "analysis-001"
   commentservice:
     restartTrigger: "analysis-001"
+  api-gateway-server:
+    restartTrigger: "analysis-001"
