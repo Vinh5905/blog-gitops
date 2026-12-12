@@ -1,6 +1,8 @@
-# Ôn phỏng vấn: ba ca trọng tâm sau buổi 11/12/2026
+# Ôn phỏng vấn: ba ca trọng tâm và hai ca dự phòng ngày 12/12/2026
 
-Mục tiêu là giải thích được **vì sao chọn bước debug tiếp theo**, không phải nhớ 42 tên lỗi hoặc học thuộc một loạt lệnh. Hồ sơ có thật từ quá trình làm BlogApp dev; chỉ nhận phần việc mình đã tham gia và nói rõ phần được hỗ trợ. [Tổng hợp 11/12](BUOI-11-12-2026.md) ghi đủ các lỗi; ở đây chỉ học sâu ba câu chuyện.
+Mục tiêu là giải thích được **vì sao chọn bước debug tiếp theo**, không phải nhớ 47 tên lỗi hoặc học thuộc một loạt lệnh. Hồ sơ có thật từ quá trình làm BlogApp dev; chỉ nhận phần việc mình đã tham gia và nói rõ phần được hỗ trợ. [Tổng hợp 11/12](BUOI-11-12-2026.md) ghi đủ các lỗi; ở đây chỉ học sâu ba câu chuyện.
+
+**Câu hỏi Kubernetes thường gặp:** [CrashLoopBackOff — phân biệt lỗi init và lỗi ứng dụng](47-kubernetes-crashloopbackoff.md). Dùng hai ca 41 và 43 để luyện trả lời trong một phút.
 
 ## Bản đồ cần nhớ
 
@@ -45,6 +47,27 @@ Học kỹ truststore trước vì có root cause và controlled reproduction r�
 **Câu hỏi khó:** “Reboot là giải pháp?” — Là recovery có ảnh hưởng, không phải RCA. “Repo-server Ready sao vẫn lỗi?” — Chuỗi reconcile còn có controller và Redis; endpoint xanh chỉ kiểm một lớp.
 
 ## Lộ trình ôn gọn
+
+### Chọn đúng câu chuyện trong 10 giây
+
+| Khi được hỏi | Mở đầu bằng tác động | Bằng chứng nên vẽ lên bảng |
+|---|---|---|
+| Em từng sửa lỗi chỉ xảy ra sau restart chưa? | Backend kẹt trước khi JVM ứng dụng khởi động | [41](41-rds-truststore-init-restart-alias.md) · cùng volume, lần import thứ hai trùng alias |
+| CI xanh mà release vẫn hỏng thì sao? | Image ứng dụng qua gate, job migration trên main vẫn chặn release | [40](40-trivy-glibc-runtime-migration.md) · vẽ hai nhánh build và điểm hội tụ trước GitOps |
+| Một lần em phải xử lý sự cố khó chẩn đoán? | GitOps không render được, ngay cả đường lấy log cũng timeout | [12](12-worker-notready-reposerver-restart.md) · vẽ controller → repo-server và API server → kubelet |
+| Blue-Green tốn gì ngoài CPU và RAM? | Preview không kết nối được MySQL dù active vẫn trả 200 | [43](43-mysql-connection-budget-bluegreen.md) · tính 60 → 45 → 30 |
+| Vì sao tự scale-in mất hơn 5 phút? | Controller nằm trên chính node cần thu hồi | [46](46-autoscaler-self-eviction.md) · tách hai lần đánh giá và thời gian ELB drain |
+
+**Chỉ có 15 phút ôn:** dành 5 phút cho mỗi ca chính. Kể 60 giây không nhìn tài liệu, vẽ quan hệ giữa các thành phần, rồi tự trả lời hai câu dưới đây. Hai ca cuối chỉ mở khi được hỏi về capacity hoặc autoscaling.
+
+1. **Bằng chứng nào sẽ khiến em đổi giả thuyết?** Ví dụ, nếu init chạy trong Pod mới với volume sạch vẫn báo trùng alias ngay lần đầu, cần kiểm tra cách tạo alias trong cùng một lượt import.
+2. **Em kiểm tra đúng đối tượng chưa?** HTTP 200 qua active không xác nhận Green. Image app xanh không xác nhận migration. Node Ready không xác nhận Argo CD đã áp dụng đúng revision.
+
+### Hai câu trả lời dự phòng, mỗi câu khoảng 45 giây
+
+**MySQL.** “Lúc triển khai song song, UserAuth preview không khởi động được. Em lần từ lỗi Hibernate xuống JDBC và thấy Too many connections. Ba backend cùng dùng một MySQL instance giới hạn 60 kết nối. Hai màu nhân ba service nhân pool 10 đã bằng toàn bộ giới hạn. Nhóm em giảm pool xuống tối đa 5, idle tối thiểu 1 và kiểm tra từng revision. Smoke test qua HTTPS đạt. Đổi lại, khi tải tăng có thể phải chờ lấy kết nối nên em theo dõi pending, timeout và độ trễ.”
+
+**Autoscaler.** “Em kiểm tra node bị cordon rồi mà AWS vẫn ghi nhận ba worker. Event cho thấy controller vừa di chuyển khỏi chính node đó. Pod mới đánh giá lại từ đầu. Lần sau em thấy ScaleDownEmpty, CloudTrail ghi đúng role đã giảm desired và EC2 cuối cùng terminated. Em xác nhận hai worker Ready, đủ replica và chạy smoke HTTPS. Em chỉ có bằng chứng sau khi thu hồi, chưa đo gián đoạn xuyên suốt.”
 
 Lượt một tự kể ba bài, mỗi bài 60–90 giây. Lượt hai mở hồ sơ sâu và giải thích mục đích từng lệnh. Lượt ba nhờ người khác hỏi “evidence nào chứng minh?” và “còn gì chưa làm?”. Không cần thuộc CVE/commit/instance ID, cần hiểu quan hệ nguyên nhân và giới hạn kết luận.
 

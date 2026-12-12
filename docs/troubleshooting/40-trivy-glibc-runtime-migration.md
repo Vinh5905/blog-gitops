@@ -163,6 +163,32 @@ Tại mốc này `publish-migrations` vẫn chỉ chạy khi `push` lên `main` 
 
 ## 10. Câu hỏi đào sâu
 
+### Bài tập xử lý release dở dang
+
+**Tình huống:** bốn app Java đã publish, frontend cũng có image, nhưng một migration bị chặn. Có nên cập nhật tag app trong GitOps ngay?
+
+**Quyết định trong ca này:** giữ nguyên release đang phục vụ. Trước khi đề xuất deploy một phần, phải chứng minh phiên bản app mới tương thích schema hiện tại và xác định migration nào thực sự cần. Trong sự cố này chưa có căn cứ tách release.
+
+| Câu hỏi | Bằng chứng phải lấy | Sai lầm dễ mắc |
+|---|---|---|
+| PR đã scan đúng thứ bị lỗi chưa? | Đối chiếu matrix, target Dockerfile và tên image trong log PR với job main | Đếm số job xanh mà bỏ qua target |
+| Thư viện nào bị chặn? | Đọc loại package, installed version, fixed version và distro của từng image | Thấy commit thêm Java Agent rồi quy lỗi cho JAR |
+| Vá một Dockerfile đủ chưa? | Vẽ quan hệ base → stage cuối → từng runtime và migration | Kiểm tra stage build trong khi gói cũ vẫn ở final stage |
+| Bản được deploy có đúng bản đã scan? | Ghép commit, image digest đã scan, digest publish và revision GitOps | Tag trùng tên chưa đủ để nhận diện nội dung |
+
+**Lệnh đối chiếu khi tái diễn** trong repo ứng dụng, với GitHub CLI đã đăng nhập. Chọn run PR và main của cùng thay đổi, ghi lại SHA vì squash merge có thể đổi SHA.
+
+~~~bash
+gh run list --limit 15 --json databaseId,event,headSha,conclusion,workflowName
+# Đặt PR_RUN và MAIN_RUN theo hai ID vừa xem.
+for run in "${PR_RUN:?}" "${MAIN_RUN:?}"; do
+  gh run view "$run" --json jobs --jq '.jobs[] | [.name,.conclusion] | @tsv'
+done
+gh run view "$MAIN_RUN" --log-failed | grep -Ei 'glibc|flyway|trivy|migration' | tail -40
+~~~
+
+**Nếu chạy lại cùng commit mà scanner đổi kết quả?** So digest và phiên bản cơ sở dữ liệu lỗ hổng trước. Một lần quét lại xanh chưa chứng minh bản vá đã vào image. Đây là cách kiểm tra bổ sung khi tái diễn, không khẳng định mọi digest lịch sử đều đã lưu.
+
 **Ba package cùng CVE là ba lỗ hổng độc lập à?** Không nhất thiết. Một CVE có thể được report trên nhiều binary package từ cùng source glibc; phải đọc package và advisory thay vì chỉ đếm dòng.
 
 **Pin digest rồi vì sao còn CVE?** Digest cố định nội dung, không cố định tri thức về lỗ hổng hay security support theo thời gian.

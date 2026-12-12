@@ -1,5 +1,7 @@
 # BlogApp dev dashboard
 
+**2026-12-12.** The six-panel Overview and the [Gateway HPA dashboard](../platform/manifests/dev/monitoring/blogapp-gateway-hpa.json) are separate exports. Use the [HPA acceptance notes](gateway-hpa-bluegreen.md) to interpret active and preview replicas during promotion.
+
 Dashboard `BlogApp / Dev Overview` was created in Grafana and exported as Classic JSON. Its UID is `advfcrz`; preserve this UID when updating the same dashboard.
 
 ## Files and ownership

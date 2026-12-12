@@ -243,6 +243,35 @@ Backend init lặp lỗi alias dù node Ready: [hồ sơ 41](41-rds-truststore-i
 
 ## Bằng chứng / nơi đối chiếu
 
+### Bài vấn đáp tại bảng — hai đường lỗi có gì chung?
+
+~~~text
+application-controller → Service repo-server:8081 → Pod repo-server → render
+kubectl logs → API server → kubelet:10250 trên worker → log container
+~~~
+
+Hai đường đi khác nhau. Tại thời điểm xảy ra lỗi, repo-server và nhiều thành phần Argo CD cùng nằm trên worker mất heartbeat. Điều đó làm giả thuyết sự cố ở worker đáng kiểm tra trước khi sửa chart. Chưa đủ dữ kiện để kết luận chính xác process hay thiết bị nào làm worker nghẽn.
+
+| Quan sát | Quyết định tiếp theo | Điều có thể khiến em đổi hướng |
+|---|---|---|
+| Connection refused tới 8081 | So ClusterIP, EndpointSlice ready, IP pod và node cùng thời điểm | Endpoint ổn nhưng lỗi chỉ xuất hiện từ một node thì kiểm tra đường Service từ node đó |
+| TLS handshake timeout tới 10250 | Kiểm tra Lease, Ready và thử lấy log pod khác cùng node | Nếu Lease vẫn tăng và chỉ một đường mạng lỗi, kiểm tra đường API server tới kubelet |
+| Repo-server mới 2/2 nhưng sync còn đứng | Kiểm tra controller, Redis và thời điểm operation | Nếu operation mới báo lỗi template cụ thể, chuyển sang điều tra manifest |
+| Argo CD Healthy sau phục hồi | Đối chiếu cổng thật trên Service Alloy | Nếu chỉ thấy 12345, chưa xác nhận thay đổi OTLP đã có hiệu lực |
+
+~~~sh
+node=ip-10-10-10-31.ap-southeast-1.compute.internal  # thay bằng node đang gặp lỗi
+k -n kube-node-lease get lease "$node" -o custom-columns=RENEW:.spec.renewTime
+sleep 15
+k -n kube-node-lease get lease "$node" -o custom-columns=RENEW:.spec.renewTime
+k -n argocd get pods -o wide
+k -n argocd get endpointslices -l kubernetes.io/service-name=argocd-repo-server -o yaml
+k -n argocd get application platform-alloy-dev -o 'custom-columns=LAST:.status.reconciledAt,START:.status.operationState.startedAt,END:.status.operationState.finishedAt,PHASE:.status.operationState.phase'
+k -n monitoring get svc monitoring-alloy -o 'custom-columns=PORTS:.spec.ports[*].port'
+~~~
+
+**Nếu chỉ đủ thời gian lấy một ảnh trước reboot?** Ghi giờ UTC, node, Lease và trạng thái pod. Nếu vẫn vào được máy, lấy thêm vmstat, PSI và kernel log ngay lúc lỗi. Hai mẫu Lease là tín hiệu để kiểm tiếp, chưa đủ tự quyết định reboot. Sau phục hồi, Service đã có 12345, 4317 và 4318. Smoke trace truy vấn được từ Tempo mới xác nhận thêm đường dữ liệu.
+
 Output người vận hành 04/12/2026: NodeStatusUnknown, repo-server probes/restarts, EC2 checks, số liệu sau boot và Tempo Ready; xem thêm file 13.
 
 [Quay lại danh mục](README.md)

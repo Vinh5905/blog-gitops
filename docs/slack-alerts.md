@@ -1,5 +1,7 @@
 # BlogApp dev alerts in Slack
 
+**2026-12-12.** [PostService scrape failure drill](metrics-alert-drill.md) confirmed both FIRING and RESOLVED for the real availability rule. The synthetic delivery test below checks routing independently.
+
 Alertmanager sends BlogApp alerts to the Slack incoming webhook associated with
 `#blogapp-dev-alerts`. The webhook URL stays outside Git.
 

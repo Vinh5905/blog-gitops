@@ -1,6 +1,15 @@
 # Triển khai monitoring dev
 
-Cập nhật 02/12/2026. Chặng auto-sync nền tảng đã hoàn tất; monitoring tiếp tục manual trong khi triển khai.
+**Nghiệm thu đến 12/12/2026.** Các phần bên dưới lưu nhật ký theo ngày. Những bước chờ thực hiện trong nhật ký cũ chỉ phản ánh thời điểm ghi.
+
+| Tín hiệu | Cách đối chiếu |
+|---|---|
+| Metrics | PodMonitor thu bốn Java service. [Overview](blogapp-dashboard.md) có sáu panel. [HPA](gateway-hpa-bluegreen.md) dùng CPU theo request, khác Process CPU của JVM. |
+| Logs và traces | Alloy thu log cho Loki và nhận OTLP cho Tempo. Đã đối chiếu cùng trace ID giữa Gateway và backend ở cả hai chiều trên Grafana. |
+| Alerts | Ba rule, 29 kịch bản promtool. [Bài thử thật](metrics-alert-drill.md) xác nhận mất scrape PostService và Slack FIRING/RESOLVED. Hai rule 5xx và latency chưa được chứng minh bằng bài này. |
+| Sau scale-in | [Hai worker](cluster-autoscaler.md) và một control plane. Alloy, Node Exporter đều 3/3 sau khi cập nhật số node. Monitoring Synced/Healthy. |
+
+## Nhật ký từ 02/12/2026
 
 ## Đầu ra phục vụ vận hành và hồ sơ dự án
 
@@ -635,3 +644,7 @@ Lượt1VU/3phút đã được người vận hành chạy:480/480checks,0/482H
 Lượt3VU/3phút đã hoàn tất,END2026-12-11T22:01:14Z:1425/1425checks,0/1427HTTPfailures,475request mỗiAPI,read throughput≈7,86req/s. p95user65,91ms/posts57,72ms/comments55,78ms; maxHTTP652,98ms chưa xác định nguyên nhân. Snapshot worker CPU7%/5%,RAM73%/63%, không phải peak toàn lượt. Chưa có bằng chứng nghẽnCPU ở snapshot hoặc HTTPfailure ở workload đã đo; chưa kết luận capacity tối đa/pool khỏe. Bước tiếp là đối chiếu Hikari active/pending/max theo lịch sử đúng cửa sổ test và chốt PR cho script/docs; không tiếp tục tăngVU hay thayASG trong batch này.
 
 Ảnh Hikari đã được cung cấp sau lượt3VU: Raw6series cho UserAuth/Post/Comment, pending0 vàmax5 mỗi service; đồ thị hiển thị khoảng04:53–05:07 giữ các giá trị này. Chưa cóactive nên không ghi utilization hay tổng connectionRDS; max là giới hạnpool, không phải số đang mở. Chốt baseline đọc nhỏ1–3VU trong phạm vi đã đo, chuẩn bị commit/push vàPRscript/docs. Không coi đây là capacity test hoặc nghiệm thuHPA.
+
+## Kết quả sau các lượt baseline ngày 12/12/2026
+
+[PR #33](https://github.com/Vinh5905/blog-gitops/pull/33) đã đưa k6 vào Git. Các mốc tiếp sau là [Analysis bốn Java service](bluegreen-analysis.md), [HPA trong lúc promote](gateway-hpa-bluegreen.md) và [Cluster Autoscaler](cluster-autoscaler.md). Sau lần thu hồi worker, monitoring trở về Synced/Healthy và HTTPS đạt. Những mốc này độc lập với bài restore dữ liệu còn chờ.

@@ -161,6 +161,26 @@ Job Complete chỉ xác nhận Job đó thành công; còn phải kiểm preview
 
 ## 8. Câu hỏi đào sâu nên trả lời được
 
+### Làm sao thiết kế thí nghiệm để chứng minh bản sửa?
+
+Giữ nguyên CA đầu vào, UID và đường mount. Thay đổi duy nhất giữa hai lượt là có giữ lại dữ liệu đích hay không. Nếu mỗi lần chạy Docker đều tạo filesystem mới, test dễ xanh dù lỗi vẫn tồn tại.
+
+| Ca kiểm tra | Kỳ vọng và cách đọc kết quả | Bằng chứng |
+|---|---|---|
+| Script cũ, thư mục sạch rồi chạy lại trên cùng dữ liệu | Lần một thành công, lần hai trùng alias | Đã tái hiện local |
+| Script sửa, cùng đầu vào và dữ liệu đích qua nhiều lượt | Mỗi lượt thành công, truststore chứa đủ ba cert | Đã kiểm local với UID 999 và 10001 |
+| Dừng giữa lượt import rồi chạy lại | Loại phần sinh dở và dựng lại đủ store | Ca hồi quy đề xuất |
+| Bundle hỏng hoặc trống | Init phải thất bại, không cho app dùng store thiếu CA | Ca âm đề xuất |
+| CA đổi nhưng số cert giữ nguyên | So fingerprint với nguồn mới, phát hiện store cũ dù số lượng vẫn đúng | Ca rotation đề xuất |
+
+**Điểm phân biệt khi debug.** Ghi lại UID của Pod trước và sau sự cố. Với cùng UID, xem số lần restart riêng của init và log lần trước. Với UID mới và emptyDir mới, ưu tiên kiểm tra script có tạo hai alias giống nhau trong một lần chạy hoặc có nạp sẵn store từ nguồn khác không.
+
+~~~sh
+k -n blogapp-dev get pods -l app=userauthservice -o 'custom-columns=POD:.metadata.name,UID:.metadata.uid,HASH:.metadata.labels.rollouts-pod-template-hash,INIT:.status.initContainerStatuses[*].name,RESTARTS:.status.initContainerStatuses[*].restartCount'
+~~~
+
+**Vì sao không thêm `|| true`?** Cách này cũng nuốt lỗi quyền ghi, bundle hỏng và lỗi đọc file. Nếu xóa Pod để lấy emptyDir mới thì có thể tạm chạy lại, nhưng chưa chứng minh lần init tiếp theo trên cùng volume sẽ thành công. Trong thiết kế này chỉ được dựng lại đầu ra do init sở hữu. Không áp dụng cách dọn file đó cho kho khóa dùng chung.
+
 **Tại sao emptyDir mà dữ liệu lại còn?** “Temporary” nghĩa là theo vòng đời Pod; không phải mỗi lần container restart đều tạo mới. Pod mới khác Pod cũ, kể cả cùng tên.
 
 **Idempotent có nghĩa phải giữ nguyên từng byte/mtime?** Ở đây mục tiêu là lặp thao tác tạo ra truststore đúng tập CA và exit thành công; không yêu cầu metadata của file không thay đổi.
