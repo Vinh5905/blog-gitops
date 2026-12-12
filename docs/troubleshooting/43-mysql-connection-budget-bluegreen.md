@@ -18,6 +18,52 @@ Log gốc có `java.sql.SQLNonTransientConnectionException: Too many connections
 
 ## Nguyên nhân và ngân sách kết nối
 
+### Bài tính tại bảng cho người phỏng vấn
+
+Cộng riêng từng nhóm pod còn giữ pool. Với mỗi nhóm, lấy số pod nhân maximumPoolSize. So tổng này cộng phần dành cho migration, quản trị và client khác với giới hạn instance.
+
+| Tình huống | Phép tính | Trần pool app | Phần còn lại trên 60 trước client khác |
+|---|---|---:|---:|
+| Chỉ active, cấu hình cũ | 3 × 10 | 30 | 30 |
+| Hai màu cùng cấu hình cũ | 3 × (10 + 10) | 60 | 0 |
+| Chuyển đổi lần đầu | 3 × (10 + 5) | 45 | 15 |
+| Hai màu đã sửa | 3 × (5 + 5) | 30 | 30 |
+| Giả sử cả ba backend đều chạy 2 active và 2 preview | 3 × (2 + 2) × 5 | 60 | 0 |
+
+Dòng cuối là bài toán giả định. HPA hiện áp dụng cho Gateway. Gateway tăng replica có thể tăng lưu lượng xuống backend nhưng không tự nhân số pool của ba backend. Khi promote cần tính cả pod cũ trong thời gian chờ scale-down và kiểm tra session thực tế nếu pod còn Terminating.
+
+**Tại sao thấy 58 mà vẫn báo hết 60?** CloudWatch, lần lấy session và log JDBC có thời điểm, độ phân giải và phạm vi đếm khác nhau. Giá trị 58 cho thấy gần trần. Bằng chứng bị từ chối là lỗi JDBC. Không đủ dữ liệu để gán chính xác hai kết nối còn lại cho một tiến trình.
+
+### Phân biệt pool cục bộ với giới hạn toàn DB
+
+Trong Grafana Explore, chọn Prometheus và đặt khoảng thời gian trùm cả trước và sau rollout. Chạy từng truy vấn riêng, giữ nhãn pod để thấy chênh lệch hai màu.
+
+~~~promql
+max by (application, pod) (max_over_time(hikaricp_connections_pending{namespace="blogapp-dev"}[5m]))
+~~~
+
+~~~promql
+100 * hikaricp_connections_active{namespace="blogapp-dev"}
+  / hikaricp_connections_max{namespace="blogapp-dev"}
+~~~
+
+- Pending tăng cùng active sát max trên một pod trong khi DB còn dư kết nối → kiểm tra thời gian giữ connection, truy vấn chậm và transaction trước khi tăng pool.
+- Nhiều service cùng báo Too many connections → kiểm tra toàn instance, kể cả session idle. Pod chết khi khởi động có thể chưa xuất metrics.
+- Thiếu series → kiểm tra scrape và label trước. Pending bằng 0 tại các lần scrape vẫn có thể bỏ sót đợt chờ ngắn.
+
+Trong phiên MySQL đã xác thực, chạy truy vấn chỉ đọc sau. Quyền của tài khoản có thể giới hạn danh sách session nhìn thấy.
+
+~~~sql
+SELECT UTC_TIMESTAMP(), @@GLOBAL.max_connections;
+SHOW GLOBAL STATUS LIKE 'Threads_connected';
+SELECT USER, DB, COMMAND, COUNT(*) AS sessions, MAX(TIME) AS longest_state_seconds
+FROM information_schema.PROCESSLIST
+GROUP BY USER, DB, COMMAND
+ORDER BY sessions DESC;
+~~~
+
+**Đánh đổi khi giảm pool.** Nếu chờ lấy connection tăng và p95 tăng cùng lúc, cần xem thêm thời gian thực thi SQL. Tăng pool khi DB đã bão hòa có thể khiến tình hình xấu hơn. Cache chỉ giúp giảm một số truy vấn đọc, không giải quyết trực tiếp việc nhiều pool khởi tạo đồng thời.
+
 HikariCP mặc định maximumPoolSize=10; khi không cấu hình minimumIdle, giá trị này bằng maximumPoolSize. Ba service x hai phiên bản x 10 tạo nhu cầu tối đa 60 kết nối, chưa chừa phần quản trị/migration/RDS. Việc mỗi service dùng database riêng không tạo giới hạn kết nối riêng cho DB instance.
 
 Đề xuất cho dev: tối đa 5 kết nối mỗi Pod, minimumIdle=1. Sau khi cả hai phiên bản cùng dùng cấu hình mới, tổng pool ứng dụng tối đa là 3 x 2 x 5 = 30. Trong lần chuyển đầu, blue cũ còn pool 10 và green mới pool 5, tổng tối đa 45; vẫn cần quan sát kết nối ngoài các pool này. Đây là cấu hình khởi đầu theo ngân sách dev, chưa phải kết quả tối ưu bằng load test. HPA tăng replica hoặc thêm service cần tính lại toàn bộ ngân sách.
@@ -85,7 +131,7 @@ Kể theo chuỗi: blue-green làm tăng số pool cùng tồn tại; RDS availa
 
 Tham khảo: [HikariCP configuration](https://github.com/brettwooldridge/HikariCP#configuration-knobs-baby), [Spring Boot datasource properties](https://docs.spring.io/spring-boot/appendix/application-properties/index.html).
 
-## Bổ sung: abort preview timeout vì controller ở node mất heartbeat
+## Nhật ký trước merge — abort preview timeout khi controller ở node mất heartbeat
 
 Khi chuẩn bị merge PR #30 (commit e033ef9922f3fb26d8037068839c76daad481f82, GitOps CI 48838452837 PASS), người vận hành patch abort UserAuth thành công nhưng chờ ReplicaSet userauthservice-588b49675b về 0 bị timeout.
 
@@ -110,3 +156,9 @@ Người vận hành đã reboot worker 1a và gửi các Pod BlogApp đang Read
 CloudWatch DatabaseConnections các phút 01:02 và 01:03 có Average/Maximum=30; phút 01:04 là 31. Đây là bằng chứng số kết nối đã giảm sau chuỗi abort/reboot, chưa phải bằng chứng pool 5/1 đã được deploy. Hướng dẫn tiếp theo là uncordon 1a, chờ Grafana/Prometheus/Alertmanager/Alloy Ready và đối chiếu volume trước khi merge PR #30.
 
 Người vận hành đã uncordon 1a và cung cấp đủ kết quả chờ: Grafana rollout thành công, Prometheus/Alertmanager Ready, Alloy DaemonSet rollout thành công, bốn node Ready, mọi Pod monitoring đủ container Ready và năm PVC Bound. Dữ liệu này xác nhận phục hồi readiness sau reboot; không thay thế kiểm tính toàn vẹn lịch sử dữ liệu hoặc smoke nghiệp vụ. Đã đối chiếu PR #30 vẫn ở head e033ef9, không conflict và Helm render gate PASS; cập nhật bằng chứng pre-merge vào PR và chuyển PR khỏi Draft để người vận hành merge. Không merge hoặc promote thay người vận hành. Nghiệm thu tiếp theo: migration PreSync, green mới có effective pool 5/1, smoke preview, promote, rồi scale-down blue sau 180 giây.
+
+## Kết luận sau merge và kiểm tra tải đọc
+
+PR #30 đã được triển khai. Ba backend dùng pool max 5, minimum idle 1. Đã xác nhận smoke backend preview, gateway preview và HTTPS sau promote. Năm Rollout Healthy. Các bước chờ merge phía trên là nhật ký trước triển khai.
+
+Lần chạy k6 với 3 VU trong 3 phút ghi nhận 1.425/1.425 check đạt, 0/1.427 HTTP request lỗi và p95 tổng 60,32 ms. Hikari báo max 5 trên mỗi backend và pending bằng 0 ở các mẫu quan sát. Đây là mốc tham chiếu tải đọc, chưa kiểm chứng mức bão hòa hay tác động riêng của việc đổi pool. Xem [kịch bản k6](../k6-dev-baseline.md) và [bộ câu hỏi phỏng vấn](PHONG-VAN.md).

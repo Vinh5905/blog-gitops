@@ -1,6 +1,6 @@
 # Hồ sơ troubleshooting BlogApp phục vụ phỏng vấn
 
-Cập nhật ngày **12/12/2026, giờ Việt Nam**. Có **45 hồ sơ**, mỗi lỗi/tình huống một file Markdown; thêm [bảng tổng hợp buổi 11/12](BUOI-11-12-2026.md) để tra toàn bộ lỗi mới và kết quả cuối phiên. Tổng hợp từ output người vận hành, các lần cùng debug và tài liệu GitOps/infra/source. Đây là hồ sơ lịch sử, không phải kết quả kiểm tra live mới.
+Cập nhật ngày **12/12/2026, giờ Việt Nam**. Có **47 hồ sơ**, mỗi lỗi/tình huống một file Markdown. Xem thêm [bảng tổng hợp buổi 11/12](BUOI-11-12-2026.md). Các kết quả phản ánh thời điểm kiểm tra ghi trong từng hồ sơ.
 
 ## Cách sử dụng khi phỏng vấn
 
@@ -8,7 +8,7 @@ Cập nhật ngày **12/12/2026, giờ Việt Nam**. Có **45 hồ sơ**, mỗi 
 
 ## Bắt đầu ở đây: ôn ít nhưng hiểu sâu
 
-Đọc **[PHONG-VAN.md — ba ca trọng tâm](PHONG-VAN.md)**. Không cần học thuộc 42 hồ sơ. Các ca CSR, CRD, CORS trước đây vẫn được giữ làm dự phòng theo chủ đề.
+Đọc **[PHONG-VAN.md — ba ca trọng tâm](PHONG-VAN.md)**. Không cần học thuộc 47 hồ sơ. Hai ca [MySQL](43-mysql-connection-budget-bluegreen.md) và [Autoscaler](46-autoscaler-self-eviction.md) giúp ôn thêm về capacity. Các ca CSR, CRD, CORS trước đây vẫn được giữ làm dự phòng theo chủ đề.
 
 | Ưu tiên | Tình huống | Điều cần hiểu |
 | --- | --- | --- |
@@ -106,6 +106,8 @@ Ba hồ sơ trên có lệnh chi tiết và vấn đáp sâu. Các hồ sơ còn
 | [25. Job Open dev GitOps PR fail ở GitHub compare API](25-gitops-pr-compare-api-failed.md) | Đã phục hồi bằng retry có đối chiếu release |
 | [44. Cosign ký image lỗi Rekor HTTP 500 và OIDC JSON](44-cosign-rekor-http-500.md) | Bounded retry có test; main release, GitOps và preview/HTTPS/correlation đã đạt; run xanh không có marker retry |
 | [45. Promtool PASS Windows nhưng CI Linux permission denied](45-promtool-linux-temp-permissions.md) | Đã sửa chmod0755/0644, CI Linux29scenarios/Checkov PASS; PR32 đã merge |
+| [46. Autoscaler tự di chuyển khi thu hồi worker](46-autoscaler-self-eviction.md) | Controller mới đếm lại 5 phút. AWS giảm còn 2 worker, HTTPS PASS |
+| [47. CrashLoopBackOff ở init và app](47-kubernetes-crashloopbackoff.md) | So sánh truststore trùng alias với MySQL hết kết nối, lệnh kiểm tra và câu hỏi phản biện |
 | [28. Không thấy workflow sau push: phân biệt trigger, job filter và trễ GitHub](28-workflow-khong-chay-filter-docs.md) | Đã phân biệt trigger/filter và hoàn tất CI liên quan |
 
 ### Terraform và Git

@@ -1,5 +1,7 @@
 # Kiểm thử Helm + SOPS CMP trên dev
 
+**Phạm vi.** Đây là fixture kiểm tra CMP ban đầu. Dev hiện dùng cấu hình riêng và ba migration Job. Không đưa dữ liệu smoke cũ trở lại môi trường đang chạy. Khi thử khôi phục, cần xác nhận giải mã được cấu hình của đúng revision trên đích tách biệt và tránh in Secret ra log.
+
 Các bài dưới đây dùng giá trị mẫu `blogapp-test` và commit smoke test `00568eb785cd1fb91016053ce7dd39be7f35826a`. Renderer chạy SOPS để giải mã `environments/dev/secrets.enc.yaml`, rồi dùng Helm để render Secret `blogapp-cmp-smoke` ở `chartMode=config`.
 
 | Bài kiểm thử | Nơi chạy | Kết quả ghi nhận |

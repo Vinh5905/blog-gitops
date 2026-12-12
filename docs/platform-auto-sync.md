@@ -1,5 +1,29 @@
 # Auto-sync cho nền tảng dev
 
+## Phạm vi nghiệm thu chính thức · 12/12/2026
+
+Theo [kế hoạch dev](https://github.com/Vinh5905/blog-infra/blob/main/docs/ke-hoach-hoan-thien-dev.md), đây là chặng 2 sau DR. Bảng đọc từ manifest tại GitOps #51. Cần so với cụm đang chạy trước khi thay đổi.
+
+| Application | Policy khai báo trong Git | Cần kiểm |
+|---|---|---|
+| platform-root-dev, blogapp-dev | automated enabled, selfHeal bật, prune tắt | Đúng SHA main, không ghi đè replica HPA và selector Rollouts |
+| platform-certificates-dev, platform-ingress-dev, platform-metrics-dev, platform-namespaces-dev | Cùng policy trên | Phạm vi drift được tự sửa |
+| platform-storage-dev, platform-rollouts-dev, platform-monitoring-config-dev, platform-cluster-autoscaler-dev | Cùng policy trên | Kiểm version và trạng thái sau sync |
+| blogapp-dev-config | Chưa khai báo automated | Xác định thứ tự config, secret và migration trước khi quyết định |
+| platform-monitoring-dev, platform-alloy-dev, platform-loki-dev, platform-tempo-dev | Chưa khai báo automated | Rà từng chart, PVC, rủi ro nâng cấp và rollback |
+
+Root có thể đồng bộ định nghĩa Application con trong khi Application con vẫn chờ sync workload. Cần ghi riêng hai kết quả. Kiểm tra chỉ đọc trên context dev:
+
+~~~sh
+kubectl -n argocd get applications.argoproj.io -o 'custom-columns=NAME:.metadata.name,AUTO:.spec.syncPolicy.automated.enabled,HEAL:.spec.syncPolicy.automated.selfHeal,PRUNE:.spec.syncPolicy.automated.prune,SYNC:.status.sync.status,HEALTH:.status.health.status,REV:.status.sync.revision'
+~~~
+
+Nếu cột AUTO trống, xem cả object syncPolicy. Bài nghiệm thu cần lưu GitHub delivery, revision, thời điểm và kết quả operation. Thử polling, self-heal và đánh giá prune riêng. Kiểm lại delivery sau khi đưa ứng dụng qua Cloudflare. Giữ manual promotion của Green.
+
+## Lịch sử triển khai nền tảng
+
+**Mốc 12/12/2026.** [Cluster Autoscaler](cluster-autoscaler.md) đã được triển khai qua platform root. Auto-sync cấu hình, promote Green và quyết định tăng giảm worker thuộc ba cơ chế độc lập. Các ID worker và bước apply dưới đây ghi lại đợt triển khai ban đầu.
+
 Cập nhật 02/12/2026. [PR #9](https://github.com/Vinh5905/blog-gitops/pull/9), head `eeb9df475388b9676431587081a7ce744b1b4977`, đã qua review/CI và được người vận hành merge thành SHA `046ec22cf6eac1d3e1eea3f9e72903279dd3eb6e`. Người vận hành đã bootstrap root, xác nhận bảy Application có enabled true/selfHeal true/prune false và monitoring vẫn manual. Sau khi cập nhật AppProject còn thiếu, namespaces đã Synced/Healthy; monitoring OutOfSync/Missing đúng trạng thái chưa triển khai. Chặng bật auto-sync đã hoàn tất theo bằng chứng hiện có.
 
 ## Thứ tự công việc

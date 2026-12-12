@@ -2,11 +2,22 @@
 
 ## Mục tiêu và trạng thái
 
-Availability alert đã được nghiệm thu bằng lỗi scrape thật, Slack FIRING và RESOLVED, sau đó xóa NetworkPolicy thử nghiệm. Bước kế tiếp là kiểm tra đường API và lấy số đo ban đầu với k6 trên cấu hình hai worker hiện tại.
+**Kết quả ngày 12/12/2026.** Tải đọc qua HTTPS sau [nghiệm thu alert](metrics-alert-drill.md). p95 tính trên tổng HTTP request của k6. Mỗi vòng có ba check đọc. Tổng request còn bao gồm hai request ngoài pha đọc.
+
+| VU | Thời lượng | Check đạt | HTTP lỗi / tổng | p95 |
+|---:|---:|---:|---:|---:|
+| 1 | 30 giây | 81/81 | 0/83 | 53,54 ms |
+| 1 | 3 phút | 480/480 | 0/482 | 49,25 ms |
+| 3 | 3 phút | 1.425/1.425 | 0/1.427 | 60,32 ms |
+| 10 | 3 phút | 4.767/4.767 | 0/4.769 | 65,97 ms |
+
+Xem [lần chạy 15 phút khi promote Gateway](gateway-hpa-bluegreen.md) để đánh giá HPA dưới tải. Các mốc này không xác định throughput tối đa hoặc SLO.
+
+## Nhật ký ba lượt đầu trước khi triển khai HPA
 
 Ngày 12/12/2026: người vận hành đã thêm `tests/k6/blogapp-read.js` và cung cấp kết quả ba lượt live: 1 VU/30 giây, 1 VU/3 phút, 3 VU/3 phút. Đã đọc lại actual script: khớp hợp đồng bên dưới. Không tự động chạy bài này trong PR CI.
 
-Script và hồ sơ nghiệm thu đã được merge qua [PR33](https://github.com/Vinh5905/blog-gitops/pull/33), merge SHA `aa66b9f3524ab2962a268027dfbde904d79e834b`. CI48886346620 trên head936a74b PASS. Bước tiếp theo là [blue-green analysis](bluegreen-analysis.md); không tiếp tục tăng VU trong batch chuyển chặng này.
+Script và hồ sơ nghiệm thu đã được merge qua [PR33](https://github.com/Vinh5905/blog-gitops/pull/33), merge SHA `aa66b9f3524ab2962a268027dfbde904d79e834b`. CI48886346620 trên head936a74b PASS. Sau PR #33 đã nghiệm thu [Blue-Green Analysis](bluegreen-analysis.md).
 
 ## Kết quả lượt live đầu tiên: 1 VU / 30 giây
 

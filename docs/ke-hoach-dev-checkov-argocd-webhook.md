@@ -2,7 +2,7 @@
 
 Ngày cập nhật 18/11/2026. Phạm vi phục vụ môi trường dev và demo cuối kỳ môn Công nghệ DevOps.
 
-Tài liệu này cụ thể hóa Checkov, webhook/auto-sync và Alloy trong kế hoạch dev. Các hạng mục đó đang ở trạng thái kế hoạch. Hoàn tất từng mục khi có bằng chứng kiểm chứng thực tế.
+Bản kế hoạch gốc ngày 18/11. Đến 12/12 đã có [auto-sync nền tảng](platform-auto-sync.md), [Alloy, Loki, Tempo và metrics](monitoring-dev.md). Xem [tổng hợp nghiệm thu](../README.md). Để xác nhận webhook cần delivery và thời điểm refresh tương ứng. Trạng thái Synced riêng lẻ chưa đủ.
 
 Thứ tự hướng dẫn toàn bộ phần còn lại được thống nhất tại [kế hoạch hoàn thiện dev trong blog-infra](../../blog-infra/docs/ke-hoach-hoan-thien-dev.md). Tài liệu hiện tại cung cấp thiết kế chi tiết cho các bổ sung, kết hợp với chương GitOps và checklist vận hành gốc.
 
