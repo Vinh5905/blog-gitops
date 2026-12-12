@@ -92,11 +92,14 @@ jobs:
         run: |
           python ci/test-alert-rules.py "$RUNNER_TEMP/rendered/monitoring.yaml"
 
-      - name: Validate exported dashboard
+      - name: Validate exported dashboards
         shell: bash
         run: |
           python ci/validate-dashboard.py \
             platform/manifests/dev/monitoring/blogapp-overview.json \
+            "$RUNNER_TEMP/rendered/monitoring.yaml"
+          python ci/validate-dashboard.py \
+            platform/manifests/dev/monitoring/blogapp-gateway-hpa.json \
             "$RUNNER_TEMP/rendered/monitoring.yaml"
 
       - name: Scan Kubernetes manifests

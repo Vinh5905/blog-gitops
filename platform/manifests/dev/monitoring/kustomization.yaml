@@ -10,6 +10,7 @@ configMapGenerator:
   - name: blogapp-grafana-dashboard
     files:
       - blogapp-overview.json
+      - blogapp-gateway-hpa.json
 
 generatorOptions:
   disableNameSuffixHash: true
