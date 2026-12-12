@@ -32,3 +32,5 @@ services:
     restartTrigger: "analysis-001"
   userauthservice:
     restartTrigger: "analysis-001"
+  commentservice:
+    restartTrigger: "analysis-001"
