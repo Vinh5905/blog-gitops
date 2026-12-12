@@ -6,12 +6,13 @@
     "gatewayHpa": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["enabled", "minReplicas", "maxReplicas", "targetCPU"],
+      "required": ["enabled", "minReplicas", "maxReplicas", "targetCPU", "previewReplicaCount"],
       "properties": {
         "enabled": { "type": "boolean" },
         "minReplicas": { "type": "integer", "minimum": 1 },
         "maxReplicas": { "type": "integer", "minimum": 1 },
-        "targetCPU": { "type": "integer", "minimum": 1 }
+        "targetCPU": { "type": "integer", "minimum": 1 },
+        "previewReplicaCount": { "type": "integer", "minimum": 1 }
       }
     }
   }
