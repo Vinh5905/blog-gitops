@@ -279,5 +279,9 @@ spec:
     namespace: monitoring
 
   syncPolicy:
+    automated:
+      enabled: true
+      selfHeal: true
+      prune: false
     syncOptions:
       - ServerSideApply=true
