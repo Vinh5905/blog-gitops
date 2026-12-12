@@ -33,7 +33,10 @@ spec:
           limits:
             memory: 512Mi
         extraArgs:
-          scale-down-enabled: "false"
+          scale-down-enabled: "true"
+          scale-down-delay-after-add: "10m"
+          scale-down-unneeded-time: "5m"
+          scale-down-utilization-threshold: "0.5"
           max-nodes-total: "5"
           skip-nodes-with-local-storage: "true"
           skip-nodes-with-system-pods: "true"
