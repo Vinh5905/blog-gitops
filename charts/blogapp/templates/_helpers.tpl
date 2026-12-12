@@ -25,3 +25,21 @@
 - name: OTEL_RESOURCE_ATTRIBUTES
   value: {{ printf "deployment.environment.name=%s,k8s.namespace.name=%s" (required "tracing.environment is required when tracing is enabled" $root.Values.tracing.environment) $root.Release.Namespace | quote }}
 {{- end -}}
+{{/*
+Render revision-specific Prometheus analysis before promotion.
+*/}}
+{{- define "blogapp.prePromotionAnalysis" -}}
+{{- $monitoring := .root.Values.monitoring -}}
+{{- $analysis := $monitoring.prePromotionAnalysis -}}
+{{- if and $monitoring.enabled $analysis.enabled (has .service $analysis.services) }}
+prePromotionAnalysis:
+  templates:
+    - templateName: blogapp-revision-metrics
+  args:
+    - name: service
+      value: {{ .service | quote }}
+    - name: revision
+      valueFrom:
+        podTemplateHashValue: Latest
+{{- end }}
+{{- end }}

@@ -23,17 +23,7 @@ spec:
       previewService: {{ $name }}-preview
       autoPromotionEnabled: false
       scaleDownDelaySeconds: 180
-      {{- if and $.Values.monitoring.enabled (eq $name "postservice") }}
-      prePromotionAnalysis:
-        templates:
-          - templateName: blogapp-revision-metrics
-        args:
-          - name: service
-            value: {{ $name | quote }}
-          - name: revision
-            valueFrom:
-              podTemplateHashValue: Latest
-      {{- end }}
+      {{- include "blogapp.prePromotionAnalysis" (dict "root" $ "service" $name) | nindent 6 }}
   template:
     metadata:
       {{- with $service.restartTrigger }}
