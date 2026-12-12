@@ -36,6 +36,9 @@ secrets: {}
 monitoring:
   enabled: false
   prometheusRelease: monitoring
+  prePromotionAnalysis:
+    enabled: false
+    services: []
 
 tracing:
   enabled: false

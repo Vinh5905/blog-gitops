@@ -21,6 +21,7 @@ spec:
       previewService: api-gateway-server-preview
       autoPromotionEnabled: false
       scaleDownDelaySeconds: 180
+      {{- include "blogapp.prePromotionAnalysis" (dict "root" $ "service" "api-gateway-server") | nindent 6 }}
   template:
     metadata:
       labels:
