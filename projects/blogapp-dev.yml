@@ -31,3 +31,5 @@ spec:
       kind: NetworkPolicy
     - group: monitoring.coreos.com
       kind: PodMonitor
+    - group: autoscaling
+      kind: HorizontalPodAutoscaler
