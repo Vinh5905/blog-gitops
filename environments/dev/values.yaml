@@ -30,3 +30,5 @@ tracing:
 services:
   postservice:
     restartTrigger: "analysis-001"
+  userauthservice:
+    restartTrigger: "analysis-001"
