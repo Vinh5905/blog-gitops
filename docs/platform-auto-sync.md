@@ -1,6 +1,48 @@
 # Auto-sync cho nền tảng dev
 
-## Phạm vi nghiệm thu chính thức · 12/12/2026
+## 2.2 · Chính sách cho năm Application thủ công ngày 12/12/2026
+
+Lúc 13:49:54 UTC, cả 15 Application Synced/Healthy. Đối chiếu với Git 317c20b cho thấy 10 Application tự đồng bộ và 5 Application thủ công. Thay đổi trong nhánh này chỉ bật automated.enabled và selfHeal cho platform-alloy-dev, giữ prune=false và ServerSideApply=true. Sau khi root nhận bản merge, kỳ vọng 11 tự động và 4 thủ công. Chưa xác nhận trạng thái sau merge.
+
+| Application | Chính sách đích | Điều cần kiểm soát |
+|---|---|---|
+| [platform-alloy-dev](../platform/applications/dev/platform-alloy-dev.yml) | Tự động, tự sửa drift | Cấu hình thu thập log, trace và endpoint |
+| [blogapp-dev-config](../environments/dev/config-application.yaml) | Thủ công | Thứ tự Secret, cấu hình, Flyway và rollout |
+| [platform-monitoring-dev](../platform/applications/dev/platform-monitoring-dev.yml) | Thủ công | CRD, webhook, Prometheus Operator, PVC và cảnh báo |
+| [platform-loki-dev](../platform/applications/dev/platform-loki-dev.yml) | Thủ công | Schema, compactor, dữ liệu log và retention |
+| [platform-tempo-dev](../platform/applications/dev/platform-tempo-dev.yml) | Thủ công | Trace, WAL, lưu trữ và nâng cấp chart |
+
+### Alloy
+
+DaemonSet dùng emptyDir 256Mi và configReloader, không có PVC dài hạn. Git revert có thể khôi phục cấu hình thu thập thường xuyên thay đổi. Self-heal sửa lệch cấu hình do thao tác ngoài Git. Pod bị thay thế có thể mất trạng thái tạm. Cấu hình sai có thể làm mất log, trace hoặc chuyển dữ liệu sai đích trên nhiều node.
+
+Trước merge, review namespace, bộ lọc, RBAC và đích Loki/Tempo. Chạy python ci/test-alloy.py với Helm, PyYAML, curl và Docker. CI kiểm SHA-256 chart 1.16.0, render valuesObject và chạy Alloy v1.22.0 validate trên ConfigMap trong container không có mạng. Khi đổi chart phải kiểm lại digest và image. Validate không kiểm tra kết nối thật hoặc dữ liệu đến đích. Chart ghim phiên bản nên auto-sync không tự chọn phiên bản mới nhất.
+
+### BlogApp Config
+
+5 ConfigMap và 7 Secret do CMP quản lý độc lập với blogapp-dev. [Flyway PreSync](../charts/blogapp/templates/migration-jobs.yaml) đọc URL và thông tin đăng nhập từ ConfigMap và Secret. Nếu merge thay đổi phụ thuộc cùng lúc, migration có thể chạy trước khi Secret mới sẵn sàng. Pod dùng envFrom chỉ nạp biến khi khởi động.
+
+Giữ đồng bộ thủ công để kiểm tra tính tương thích với phiên bản đang chạy, sync config và xác minh trước khi merge release phụ thuộc. Theo dõi migration, tạo lại Pod có kiểm soát khi cần và giữ promote Green thủ công. Chỉ xem xét tự động khi đã kiểm chứng thứ tự giữa hai Application và cách nạp lại cấu hình. Manual không tự đảm bảo thứ tự.
+
+### Prometheus, Grafana và Alertmanager
+
+kube-prometheus-stack 94.2.2 gồm Operator, CRD, admission webhook, Prometheus, Grafana, Alertmanager và exporter. PVC Prometheus 10 GiB, Grafana và Alertmanager mỗi bên 2 GiB. Đã từng [khởi động Operator khi CRD chưa sẵn sàng](monitoring-dev.md). Nâng cấp có thể ảnh hưởng việc nhận tài nguyên, thu metrics và gửi cảnh báo. Trước khi sync cần review diff CRD, webhook, PVC, kiểm tra Secret và thứ tự nâng cấp. Xác minh targets và cảnh báo sau sync. Dashboard và alert rules vẫn tự đồng bộ qua platform-monitoring-config-dev.
+
+### Loki
+
+Chart 21.6.5 dùng một replica, replication factor 1, TSDB schema v13 trên filesystem, PVC gp3 10 GiB và retention 72 giờ. Kiểm tra schema, storage class, PVC và compactor trước khi sync. Rút retention có thể xóa log và Git revert không lấy lại dữ liệu đã xóa. Kiểm tra truy vấn log cũ và log mới sau triển khai.
+
+### Tempo
+
+Chart 3.2.1 dùng một replica, PVC gp3 10 GiB và retention 72 giờ. Trace nằm ở /var/tempo/traces, WAL ở /var/tempo/wal. Thay backend, đường dẫn hoặc volume có thể gây gián đoạn và mất khả năng truy vấn. Trước khi sync cần kiểm tra tương thích WAL, gắn lại PVC và phương án khôi phục. Sau sync kiểm tra trace cũ và trace mới. Chưa nghiệm thu phục hồi dữ liệu telemetry cho cả Tempo và Loki.
+
+### Kiểm chứng và hoàn nguyên
+
+Giữ auto-prune tắt cho cả năm. Việc bỏ manifest cần review tài nguyên dư và quyết định xóa riêng. Tắt prune không chặn việc ứng dụng tự xóa dữ liệu theo retention. Không sửa policy promote Green, selector Rollouts hoặc replica HPA.
+
+Sau merge, kiểm tra SHA main trên platform-root-dev, sau đó policy, chart revision 1.16.0 và trạng thái platform-alloy-dev bằng lệnh bên dưới. Nếu workload không có diff thì có thể không có operation mới. Kiểm tra số Pod Ready của DaemonSet monitoring-alloy trong monitoring, log mới trên Loki và trace mới trên Tempo. Nếu cần quay lại manual, revert riêng block automated qua PR, giữ syncOptions và kiểm tra root đã nhận commit. Nếu lỗi do cấu hình thu thập, revert cả thay đổi cấu hình gây lỗi và sync bản tốt có kiểm soát.
+
+## Đối chiếu trước thay đổi · 12/12/2026
 
 Theo [kế hoạch dev](https://github.com/Vinh5905/blog-infra/blob/main/docs/ke-hoach-hoan-thien-dev.md), đây là chặng 2 sau DR. Bảng đọc từ manifest tại GitOps #51. Cần so với cụm đang chạy trước khi thay đổi.
 
