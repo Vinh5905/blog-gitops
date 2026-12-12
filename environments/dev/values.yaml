@@ -42,3 +42,4 @@ gatewayHpa:
   minReplicas: 1
   maxReplicas: 2
   targetCPU: 60
+  previewReplicaCount: 1

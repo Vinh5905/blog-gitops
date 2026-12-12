@@ -21,6 +21,9 @@ spec:
       previewService: api-gateway-server-preview
       autoPromotionEnabled: false
       scaleDownDelaySeconds: 180
+      {{- if .Values.gatewayHpa.enabled }}
+      previewReplicaCount: {{ .Values.gatewayHpa.previewReplicaCount }}
+      {{- end }}
       {{- include "blogapp.prePromotionAnalysis" (dict "root" $ "service" "api-gateway-server") | nindent 6 }}
   template:
     metadata:
