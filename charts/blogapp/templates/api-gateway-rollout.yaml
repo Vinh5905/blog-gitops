@@ -24,6 +24,10 @@ spec:
       {{- include "blogapp.prePromotionAnalysis" (dict "root" $ "service" "api-gateway-server") | nindent 6 }}
   template:
     metadata:
+      {{- with $service.restartTrigger }}
+      annotations:
+        blogapp.todicode.tech/restart-trigger: {{ . | quote }}
+      {{- end }}
       labels:
         app: api-gateway-server
     spec:
