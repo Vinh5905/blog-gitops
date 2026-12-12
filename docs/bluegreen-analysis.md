@@ -126,9 +126,9 @@ for run in postservice-77476489b4-11-pre userauthservice-5bd46b59b6-11-pre comme
 done
 ```
 
-## Bước tiếp theo
+## HPA và Blue-Green dưới tải
 
-Thử HPA cho API Gateway trước. Kiểm tra quyền AppProject, quyền quản lý số replica giữa Argo CD và HPA, dung lượng RAM khi Blue và Green cùng tồn tại. Tính ngân sách kết nối MySQL trước khi mở rộng sang backend.
+Ngày 12/12/2026, Gateway đã chuyển sang revision Green trong khi k6 chạy 10 VU. Xem [kết quả, lệnh kiểm tra và giới hạn nghiệm thu](gateway-hpa-bluegreen.md). Bước tiếp theo là kiểm tra khả năng cấp thêm worker bằng Cluster Autoscaler. Cần tính ngân sách kết nối MySQL trước khi mở rộng HPA sang backend.
 
 ## Ghi chú hạ tầng trước bài thử
 
