@@ -1,0 +1,19 @@
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: cloudflare-tunnel-dev
+  namespace: argocd
+spec:
+  sourceRepos:
+    - https://github.com/Vinh5905/blog-gitops.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: cloudflare-tunnel
+  clusterResourceWhitelist:
+    - group: ''
+      kind: Namespace
+  namespaceResourceWhitelist:
+    - group: ''
+      kind: ServiceAccount
+    - group: apps
+      kind: Deployment
