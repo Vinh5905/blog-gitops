@@ -62,6 +62,25 @@ jobs:
             > "$RUNNER_TEMP/rendered/monitoring.yaml"
           test -s "$RUNNER_TEMP/rendered/monitoring.yaml"
 
+      - name: Render and check cloudflared
+        shell: bash
+        run: |
+          ruby ci/test-cloudflared.rb
+          python3 ci/test-cloudflared-secret.py
+          kubectl kustomize platform/manifests/dev/cloudflared \
+            > "$RUNNER_TEMP/rendered/cloudflared.yaml"
+
+      - name: Verify cloudflared token-file support
+        shell: bash
+        run: |
+          image=$(ruby -ryaml -e 'puts YAML.load_file("platform/manifests/dev/cloudflared/deployment.yaml").dig("spec", "template", "spec", "containers", 0, "image")')
+          docker pull "$image"
+          docker run --rm --network none --read-only \
+            --user 65532:65532 --cap-drop ALL \
+            --security-opt no-new-privileges \
+            "$image" tunnel run --help > "$RUNNER_TEMP/cloudflared-help.txt"
+          grep -q -- '--token-file' "$RUNNER_TEMP/cloudflared-help.txt"
+
       - name: Upload rendered manifests
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:

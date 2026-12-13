@@ -1,0 +1,59 @@
+# Cloudflare Tunnel cho dashboard dev
+
+Ngày 13/12/2026, người vận hành xác nhận đã lưu token mã hóa. Đã chuẩn bị manifest và script nạp Secret, chưa deploy connector hoặc công bố route. Access Application Argo CD đã được người vận hành lưu, chưa kiểm thử MFA và hai email qua dashboard. Nhánh triển khai là `feat/cloudflare-tunnel`; xem GitHub và tiến độ infra để xác minh merge, CI và runtime.
+
+## Lưu token trên Mac
+
+Tunnel dự kiến có tên `blogapp-dev-dashboards`. Tại màn hình Docker của Cloudflare, sao chép riêng chuỗi sau `--token`. Từ Terminal trên Mac chạy các lệnh sau.
+
+```sh
+cd /Users/hoangvinh/Developer/blog-gitops
+python3 scripts/encrypt-cloudflared-token.py
+```
+
+Dán token vào lời nhắc ẩn rồi nhấn Enter. Script chỉ đọc public age recipient từ `.sops.yaml` và gửi Secret qua stdin cho SOPS. Token rõ không được ghi xuống file hoặc đưa vào tham số lệnh. Kết quả nằm ở `secrets/dev/cloudflared-token.enc.yaml`, mode 0600, với trường token được mã hóa. Script không apply lên cluster hoặc ghi đè file có sẵn.
+
+Namespace dự kiến là `cloudflare-tunnel`, Secret là `cloudflared-token`, key là `token`. Thư mục `secrets/dev` hiện chưa được Application Argo CD nào đồng bộ. Cần triển khai cơ chế giải mã và Deployment trong bước tiếp theo. Chỉ có file mã hóa chưa tạo được kết nối Tunnel.
+
+Nếu báo `sops is required`, kiểm tra `command -v sops`. Nếu báo `Run directly in an interactive terminal`, chạy trực tiếp bằng Terminal, không pipe token từ echo. Nếu báo file đã tồn tại, giữ file và xem xét rotation riêng. Không xóa hoặc ghi đè chỉ để chạy lại.
+
+Chưa dùng khóa age riêng để giải mã trong bước này. Cần kiểm chứng khả năng giải mã bằng quy trình được phép trước khi triển khai. Không gửi token hoặc file đã giải mã vào chat. Không chạy lệnh Docker trên Mac để thay cho connector trong Kubernetes.
+
+## Cấu hình chuẩn bị trong GitOps
+
+- `projects/cloudflare-tunnel-dev.yml` chỉ cho Application quản lý Deployment và ServiceAccount trong namespace `cloudflare-tunnel`, cùng quyền tạo Namespace cho CreateNamespace. AppProject này cần bootstrap riêng, platform-root không quản lý thư mục projects.
+- `platform/applications/dev/platform-cloudflared-dev.yml` khai báo Application thủ công. Root chỉ nhận Application sau khi thay đổi đã lên main. Chưa tự sync connector.
+- `platform/manifests/dev/cloudflared` có ServiceAccount và Deployment một replica. Không gắn token Kubernetes API, không cấp Role hoặc ClusterRole, không tạo Service inbound. Image `2026.12.0` ghim multi-arch digest từ Docker Hub. CPU request 50m/limit 250m, memory request 64Mi/limit 256Mi cần đối chiếu sức chứa thực tế trước sync. Một replica có thể gián đoạn khi rollout hoặc node lỗi.
+- Container chạy UID/GID 65532, filesystem chỉ đọc, bỏ capabilities. Secret chỉ đọc ở `/etc/cloudflared/token` bằng `--token-file`. `/ready` kiểm tra Tunnel đã nối, TCP liveness giữ tiến trình sống để reconnect khi Cloudflare gặp sự cố. HTTP proxy tới Service nội bộ không mã hóa thêm chặng pod-to-Service; cần đánh giá cấu hình TLS nội bộ trước công bố route dashboard.
+- `scripts/bootstrap-cloudflared-secret.py` là bước nạp Secret một lần qua terminal SSM tương tác trên control plane, cùng cách dự án bootstrap Secret Grafana. Nhập token ẩn, xác nhận cluster dev, chỉ create khi Secret chưa có. File SOPS hiện là bản lưu mã hóa, không có CMP tự reconcile Secret này. Không đổi token tự động khi sửa bản mã hóa. Cần quy trình rotation riêng.
+
+## Thứ tự triển khai khi được tiếp tục
+
+1. Review thay đổi, commit và PR. Bootstrap AppProject đúng SHA được review sau merge. Không apply file từ main mới hơn ngoài phạm vi review.
+2. Bật control plane và worker để Kubernetes, Argo CD và Service dashboard hoạt động. Automation host chỉ cần khi dùng playbook qua host đó. Xác minh instance hiện tại bằng AWS, không lấy ID cũ trong nhật ký.
+3. Vào control plane qua SSM tương tác, `sudo -i`, đặt `KUBECONFIG=/etc/kubernetes/admin.conf`, kiểm tra node Ready và các Application. Giữ SSM dự phòng.
+4. Tạo namespace `cloudflare-tunnel` trước khi chạy helper Secret. Cài đúng script từ SHA đã review lên control plane, chạy `python3 bootstrap-cloudflared-secret.py`, xác nhận cluster dev rồi dán riêng token vào prompt ẩn. Người vận hành cung cấp token, không đưa vào SSM Run Command parameters, Git hoặc chat.
+5. Kiểm tra Secret bằng tên, không xuất nội dung. Kiểm tra egress UDP/TCP 7844 tới Cloudflare, DNS và registry từ worker. Chưa xác minh các kết nối này trong bước offline.
+6. Đồng bộ riêng Application `platform-cloudflared-dev` sau khi Project và Secret sẵn sàng. Kiểm Pod Ready, không có restart/OOM và Tunnel Healthy. Healthy chỉ chứng minh connector, chưa chứng minh quyền truy cập dashboard.
+7. Đọc lại Application Access cho `argocd-dev.todicode.tech`, hai email, Google IdP, Independent MFA 8 giờ. Kiểm tra Service Argo CD và TLS nội bộ rồi mới tạo Published application route. Giữ nguyên Ingress `/api/webhook` và đường ứng dụng qua ALB.
+8. Kiểm thử trình duyệt chưa đăng nhập, email ngoài danh sách, từng email cho phép, đăng ký TOTP riêng và yêu cầu MFA. Không ghi QR, TOTP seed, token hoặc cookie vào bằng chứng. Kiểm RBAC Argo CD riêng. Theo dõi tài nguyên trước khi thêm Grafana và Rollouts.
+
+## Kiểm tra offline
+
+```sh
+ruby ci/test-cloudflared.rb
+kubectl kustomize platform/manifests/dev/cloudflared
+git -c core.autocrlf=input diff --check
+```
+
+CI render connector và thêm vào bộ manifest quét Checkov hiện có. Gate Ruby kiểm giới hạn namespace, resource, quyền, token backup là ciphertext SOPS và giữ sync thủ công. Năm ca Python kiểm guard của script bootstrap bằng dữ liệu giả. CI còn kéo image theo digest và chạy help với network none, UID 65532 và filesystem chỉ đọc để xác minh hỗ trợ token-file. Các kiểm tra này chưa kiểm chứng kết nối Tunnel, egress hoặc route.
+
+## Troubleshooting và hoàn nguyên
+
+- Pod `CreateContainerConfigError` hoặc lỗi mount Secret cần kiểm tra Secret đúng namespace, tên và key `token`. Không bật optional để bỏ qua lỗi.
+- Pod chưa Ready và Tunnel Down cần kiểm tra egress 7844, DNS, token và log lỗi. Không dùng loglevel debug hoặc gửi log chưa rà thông tin nhạy cảm.
+- Render khác dự kiến cần xem namespace và AppProject trước sync. Không mở wildcard resource hoặc tất cả namespace để tránh lỗi quyền.
+- `python3 -m venv` trên Mac đang dùng trong phiên này gặp lỗi ensurepip, uv báo interpreter không hợp lệ. Kiểm tra YAML đã chuyển sang Ruby có sẵn, không yêu cầu cài thêm Python để deploy.
+- Để dừng công bố, bỏ Published application route và DNS của dashboard đã thêm, giữ Access Application và SSM. Sau đó scale Deployment về 0 bằng thay đổi Git và sync thủ công. Không xóa Secret, bản mã hóa hoặc namespace chỉ để rollback Deployment. Với phiên bản lỗi, revert image/config về SHA tốt đã kiểm chứng. Chưa có SHA runtime tốt trong bước này.
+
+Tham khảo [Kubernetes](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/deployment-guides/kubernetes/) và [Tunnel run parameters](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/configure-tunnels/run-parameters/) của Cloudflare.
