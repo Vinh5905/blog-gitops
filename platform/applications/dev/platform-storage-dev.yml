@@ -20,7 +20,7 @@ spec:
             name: ebs-csi-controller-sa
           env:
             - name: AWS_ROLE_ARN
-              value: arn:aws:iam::947856326077:role/blogapp-dev-ebs-csi
+              value: arn:aws:iam::925271162060:role/blogapp-dev-ebs-csi
             - name: AWS_WEB_IDENTITY_TOKEN_FILE
               value: /var/run/blogapp-aws/token
             - name: AWS_EC2_METADATA_DISABLED

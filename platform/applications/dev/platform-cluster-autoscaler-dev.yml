@@ -41,7 +41,7 @@ spec:
           skip-nodes-with-local-storage: "true"
           skip-nodes-with-system-pods: "true"
         extraEnv:
-          AWS_ROLE_ARN: arn:aws:iam::947856326077:role/blogapp-dev-cluster-autoscaler
+          AWS_ROLE_ARN: arn:aws:iam::925271162060:role/blogapp-dev-cluster-autoscaler
           AWS_WEB_IDENTITY_TOKEN_FILE: /var/run/secrets/aws/token
           AWS_EC2_METADATA_DISABLED: "true"
           AWS_STS_REGIONAL_ENDPOINTS: regional
