@@ -41,6 +41,8 @@ services:
     memoryRequest: 384Mi
     restartTrigger: "analysis-001"
   api-gateway-server:
+    resilienceEnabled: true
+    memoryRequest: 320Mi
     restartTrigger: "hpa-bluegreen-001"
 
 gatewayHpa:
