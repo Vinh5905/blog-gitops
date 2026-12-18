@@ -28,6 +28,8 @@ tracing:
   samplingRatio: "1.0"
 
 services:
+  blog-client:
+    resilienceEnabled: true
   postservice:
     resilienceEnabled: true
     memoryRequest: 384Mi
