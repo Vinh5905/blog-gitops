@@ -457,6 +457,36 @@ def main():
         raise ValueError("Unexpected BlogApp alert set")
 
     tests = fixture()
+    pressure = [
+        item for item in yaml.safe_load_all(args.manifest.read_text(encoding="utf-8-sig"))
+        if item and item.get("kind") == "PrometheusRule"
+        and item["metadata"]["name"] == "blogapp-node-pressure"
+    ]
+    if len(pressure) != 1:
+        raise ValueError("Missing node pressure alerts")
+    groups.extend(pressure[0]["spec"]["groups"])
+    low = pressure[0]["spec"]["groups"][0]["rules"][0]
+    tests["tests"].append({
+        "interval": "1m",
+        "input_series": [{
+            "series": 'node_memory_MemAvailable_bytes{instance="worker-a"}',
+            "values": "536870912 314572800 314572800 314572800 536870912",
+        }],
+        "alert_rule_test": [
+            {"eval_time": t, "alertname": "BlogAppNodeLowMemory", "exp_alerts": alerts}
+            for t, alerts in [
+                ("2m", []),
+                ("3m", [{
+                    "exp_labels": {**low["labels"], "instance": "worker-a"},
+                    "exp_annotations": {
+                        "summary": "Memory available on worker-a",
+                        "description": low["annotations"]["description"],
+                    },
+                }]),
+                ("4m", []),
+            ]
+        ],
+    })
 
     with tempfile.TemporaryDirectory(
         prefix="blogapp-alert-tests-"
