@@ -35,6 +35,8 @@ services:
   userauthservice:
     restartTrigger: "analysis-001"
   commentservice:
+    resilienceEnabled: true
+    memoryRequest: 384Mi
     restartTrigger: "analysis-001"
   api-gateway-server:
     restartTrigger: "hpa-bluegreen-001"
