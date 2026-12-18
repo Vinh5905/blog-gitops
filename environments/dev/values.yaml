@@ -29,6 +29,8 @@ tracing:
 
 services:
   postservice:
+    resilienceEnabled: true
+    memoryRequest: 384Mi
     restartTrigger: "dashboard-promote-001"
   userauthservice:
     restartTrigger: "analysis-001"

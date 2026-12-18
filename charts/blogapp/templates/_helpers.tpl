@@ -43,3 +43,25 @@ prePromotionAnalysis:
         podTemplateHashValue: Latest
 {{- end }}
 {{- end }}
+
+{{/* Balance dev app pods and prefer another host for siblings, including Blue/Green. */}}
+{{- define "blogapp.placement" -}}
+topologySpreadConstraints:
+  - maxSkew: 1
+    topologyKey: kubernetes.io/hostname
+    whenUnsatisfiable: ScheduleAnyway
+    labelSelector:
+      matchExpressions:
+        - key: app
+          operator: In
+          values: [api-gateway-server, blog-client, commentservice, postservice, userauthservice]
+affinity:
+  podAntiAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution:
+      - weight: 100
+        podAffinityTerm:
+          topologyKey: kubernetes.io/hostname
+          labelSelector:
+            matchLabels:
+              app: {{ . | quote }}
+{{- end }}
