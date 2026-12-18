@@ -12,6 +12,16 @@ spec:
     helm:
       releaseName: metrics-server
       valuesObject:
+        # Leave room in 1a for Loki, Prometheus and Alertmanager PVCs.
+        affinity:
+          nodeAffinity:
+            preferredDuringSchedulingIgnoredDuringExecution:
+              - weight: 100
+                preference:
+                  matchExpressions:
+                    - key: topology.kubernetes.io/zone
+                      operator: In
+                      values: [ap-southeast-1b]
         args:
           - --kubelet-certificate-authority=/var/run/secrets/kubernetes.io/serviceaccount/ca.crt
   destination:
