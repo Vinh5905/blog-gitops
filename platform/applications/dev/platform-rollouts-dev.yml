@@ -12,6 +12,16 @@ spec:
     helm:
       releaseName: argo-rollouts
       valuesObject:
+        controller:
+          topologySpreadConstraints:
+            - maxSkew: 1
+              topologyKey: topology.kubernetes.io/zone
+              whenUnsatisfiable: ScheduleAnyway
+              labelSelector:
+                matchLabels:
+                  app.kubernetes.io/component: rollouts-controller
+                  app.kubernetes.io/instance: argo-rollouts
+                  app.kubernetes.io/name: argo-rollouts
         dashboard:
           enabled: false
   destination:

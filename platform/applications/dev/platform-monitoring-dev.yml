@@ -140,6 +140,16 @@ spec:
                       storage: 2Gi
 
         prometheusOperator:
+          # Leave room in 1a for Loki, Prometheus and Alertmanager PVCs.
+          affinity:
+            nodeAffinity:
+              preferredDuringSchedulingIgnoredDuringExecution:
+                - weight: 100
+                  preference:
+                    matchExpressions:
+                      - key: topology.kubernetes.io/zone
+                        operator: In
+                        values: [ap-southeast-1b]
           resources:
             requests:
               cpu: 100m
