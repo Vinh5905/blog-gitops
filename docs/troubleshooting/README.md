@@ -1,6 +1,8 @@
 # Hồ sơ troubleshooting BlogApp phục vụ phỏng vấn
 
-Cập nhật ngày **12/12/2026, giờ Việt Nam**. Có **47 hồ sơ**, mỗi lỗi/tình huống một file Markdown. Xem thêm [bảng tổng hợp buổi 11/12](BUOI-11-12-2026.md). Các kết quả phản ánh thời điểm kiểm tra ghi trong từng hồ sơ.
+Cập nhật ngày **18/12/2026, giờ Việt Nam**. Có **48 hồ sơ**, mỗi lỗi/tình huống một file Markdown. Xem thêm [bảng tổng hợp buổi 11/12](BUOI-11-12-2026.md). Các kết quả phản ánh thời điểm kiểm tra ghi trong từng hồ sơ.
+
+[48. Node pressure, liveness probes, Blue-Green](48-node-pressure-liveness.md)
 
 ## Cách sử dụng khi phỏng vấn
 
@@ -8,7 +10,7 @@ Cập nhật ngày **12/12/2026, giờ Việt Nam**. Có **47 hồ sơ**, mỗi 
 
 ## Bắt đầu ở đây: ôn ít nhưng hiểu sâu
 
-Đọc **[PHONG-VAN.md — ba ca trọng tâm](PHONG-VAN.md)**. Không cần học thuộc 47 hồ sơ. Hai ca [MySQL](43-mysql-connection-budget-bluegreen.md) và [Autoscaler](46-autoscaler-self-eviction.md) giúp ôn thêm về capacity. Các ca CSR, CRD, CORS trước đây vẫn được giữ làm dự phòng theo chủ đề.
+Đọc **[PHONG-VAN.md — ba ca trọng tâm](PHONG-VAN.md)**. Không cần học thuộc 48 hồ sơ. Hai ca [MySQL](43-mysql-connection-budget-bluegreen.md) và [Autoscaler](46-autoscaler-self-eviction.md) giúp ôn thêm về capacity. Các ca CSR, CRD, CORS trước đây vẫn được giữ làm dự phòng theo chủ đề.
 
 | Ưu tiên | Tình huống | Điều cần hiểu |
 | --- | --- | --- |
