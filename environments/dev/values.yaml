@@ -36,7 +36,7 @@ services:
   postservice:
     resilienceEnabled: true
     memoryRequest: 384Mi
-    restartTrigger: "pressure-recheck-001"
+    restartTrigger: "cors-dual-origin-001"
   userauthservice:
     resilienceEnabled: true
     memoryRequest: 384Mi
@@ -44,7 +44,7 @@ services:
   commentservice:
     resilienceEnabled: true
     memoryRequest: 384Mi
-    restartTrigger: "analysis-001"
+    restartTrigger: "cors-dual-origin-001"
   api-gateway-server:
     resilienceEnabled: true
     memoryRequest: 320Mi
