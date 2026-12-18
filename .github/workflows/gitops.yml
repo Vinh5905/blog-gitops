@@ -102,6 +102,9 @@ jobs:
       - name: Test API Gateway autoscaling
         run: python ci/test-hpa.py
 
+      - name: Check dev placement and probes
+        run: python ci/test-placement.py "$RUNNER_TEMP/rendered/app.yaml"
+
       - name: Prepare Rollout Pod templates
         shell: bash
         run: |
