@@ -40,7 +40,7 @@ services:
   userauthservice:
     resilienceEnabled: true
     memoryRequest: 384Mi
-    restartTrigger: "analysis-001"
+    restartTrigger: "cors-dual-origin-001"
   commentservice:
     resilienceEnabled: true
     memoryRequest: 384Mi
