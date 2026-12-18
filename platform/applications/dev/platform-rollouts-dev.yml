@@ -16,7 +16,10 @@ spec:
           topologySpreadConstraints:
             - maxSkew: 1
               topologyKey: topology.kubernetes.io/zone
-              whenUnsatisfiable: ScheduleAnyway
+              # Count only peers of this revision during a rolling update.
+              whenUnsatisfiable: DoNotSchedule
+              nodeTaintsPolicy: Honor
+              matchLabelKeys: [pod-template-hash]
               labelSelector:
                 matchLabels:
                   app.kubernetes.io/component: rollouts-controller

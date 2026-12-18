@@ -59,7 +59,14 @@ def check(name, workload):
     else:
         assert workload["replicas"] >= 2
         rule, = (r for r in spec["topologySpreadConstraints"] if r["topologyKey"] == ZONE)
-        assert rule["whenUnsatisfiable"] == "ScheduleAnyway" and rule["maxSkew"] == 1
+        assert rule["maxSkew"] == 1
+        if name in ("ingress", "rollouts"):
+            assert rule["whenUnsatisfiable"] == "DoNotSchedule"
+            assert rule["matchLabelKeys"] == ["pod-template-hash"]
+            assert rule["nodeTaintsPolicy"] == "Honor"
+            assert rule.get("minDomains", 1) == 1
+        else:
+            assert rule["whenUnsatisfiable"] == "ScheduleAnyway"
         labels = rule["labelSelector"]["matchLabels"]
         assert labels and labels.items() <= pod["metadata"]["labels"].items()
 

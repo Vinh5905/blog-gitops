@@ -105,3 +105,12 @@ python ci/test-dev-placement.py
 - Sau merge, kiểm tra platform-root-dev đã nhận SHA mới. Ingress, storage, rollouts và metrics có automated. Monitoring và Loki cần review diff và sync từng Application thủ công. Chỉ sync Loki khi ổ đã gắn ổn định và có thể chấp nhận restart. Theo dõi rollout của từng controller và PDB. Không bật prune hàng loạt.
 - Nghiệm thu lần bật dev kế tiếp bằng cách ghi thời gian từng worker Ready, vị trí replica, requests, sự kiện Pending và số worker sau thời gian ổn định. Tách kết quả đó khỏi lần di chuyển thủ công này.
 - Hoàn nguyên bằng revert PR, chờ root sync và sync lại các Application thủ công đã thay đổi. Nếu pod gốc vẫn tồn tại, có thể gỡ annotation tạm bằng `kubectl -n monitoring annotate pod loki-0 cluster-autoscaler.kubernetes.io/safe-to-evict-local-volumes-`. Việc gỡ annotation không hủy được một lần terminate đã bắt đầu. Giữ worker đủ dung lượng trong AZ của PVC.
+
+
+### Sau PR #58 ngày 18/12/2026
+
+Lúc 08:47 giờ Việt Nam, root đã nhận 5dcd4d3. Sync có chọn lọc Deployment Prometheus Operator rồi StatefulSet Loki, không prune. Cả hai Application Synced/Healthy. Pod Loki mới nhận ngoại lệ temp, giữ nguyên PVC, đọc lại log trước restart và nhận log mới. Prometheus và Alertmanager Ready, bốn job Java có up=1 khi lấy max theo job.
+
+Sau rolling update, cả hai Traefik và cả hai Rollouts controller đều ở 1b dù cấu hình mềm đã render đúng. Tạm cordon worker 1b và dùng policy/v1 Eviction cho một Rollouts controller, đợi Ready trên 1a rồi làm tương tự với một Traefik. Uncordon 1b. Lúc 08:50 mỗi cặp nằm trên hai AZ, Traefik có hai endpoint và HTTPS trang chủ trả 200. Đây là kết quả can thiệp thủ công.
+
+Cấu hình tiếp theo cho riêng hai Deployment này dùng DoNotSchedule với maxSkew 1, matchLabelKeys theo pod-template-hash để tính riêng từng ReplicaSet và nodeTaintsPolicy Honor. Khi có hai AZ đủ điều kiện, hai pod cùng revision phải chia đều lúc xếp lịch. Nếu AZ còn thiếu pod được tính nhưng hết tài nguyên, replica có thể Pending. Khi chỉ một AZ được tính, minDomains mặc định 1 vẫn cho phép hai replica cùng AZ. Scheduler không tự dời pod khi AZ thứ hai quay lại. Kiểm tra sau rollout và sau khi bật lại dev. Nếu bị kẹt, kiểm tra FailedScheduling, taint, requests và ASG trước khi revert riêng thay đổi này.
