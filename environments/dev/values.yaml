@@ -33,7 +33,7 @@ services:
   postservice:
     resilienceEnabled: true
     memoryRequest: 384Mi
-    restartTrigger: "dashboard-promote-001"
+    restartTrigger: "pressure-recheck-001"
   userauthservice:
     resilienceEnabled: true
     memoryRequest: 384Mi
