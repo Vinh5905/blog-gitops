@@ -29,7 +29,7 @@ tracing:
 
 services:
   postservice:
-    restartTrigger: "analysis-001"
+    restartTrigger: "dashboard-promote-001"
   userauthservice:
     restartTrigger: "analysis-001"
   commentservice:
