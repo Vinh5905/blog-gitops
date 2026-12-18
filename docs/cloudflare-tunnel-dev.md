@@ -1,5 +1,36 @@
 # Cloudflare Tunnel cho dashboard dev
 
+## 9.9 — Nghiệm thu ngày 18/12/2026
+
+Cụm dev tại mốc GitOps `d227fc3`. Connector cloudflared 1/1 Ready, 0 restart tại thời điểm kiểm tra. Cả 16 Application Synced và Healthy. Một Pod connector vẫn là điểm gián đoạn khi Pod bị thay thế.
+
+| Hostname | Bằng chứng truy cập | Giới hạn phân quyền |
+|---|---|---|
+| argocd-dev.todicode.tech | Đã mở Applications. Log Access có Allowed và Blocked. | Không thấy accounts.* hay cấu hình OIDC/Dex trong argocd-cm. policy.csv và policy.default trống, không có role AppProject. Chưa thử Viewer bị từ chối Sync. |
+| grafana-dev.todicode.tech | Đã xem Gateway HPA. Log có Allowed. | Organization users chỉ hiển thị một Admin. Chưa có bằng chứng Viewer hoặc log Blocked cho email ngoài nhóm. |
+| rollouts-dev.todicode.tech | Đã xem PostService revision 6. Log có Allowed và Blocked. [Manual Abort và phục hồi](rollouts-dashboard-dev.md#9821--manual-abort-và-phục-hồi-postservice-qua-git). | Route vận hành dùng chung ServiceAccount. Chỉ cấp Access cho operator. |
+
+### Phiên và danh tính
+
+- Kiểm tra từng hostname bằng HTTPS không cookie, không theo redirect. Cả ba trả 302 tới đường dẫn đăng nhập tương ứng trên todicode.cloudflareaccess.com. Kiểm tra cả đích redirect để tránh nhầm với trang đăng nhập nội bộ.
+- Trong Chrome đã đăng nhập, mở đường dẫn đăng xuất cấp team theo [hướng dẫn Cloudflare](https://developers.cloudflare.com/cloudflare-one/access-controls/access-settings/session-management/). Thao tác ảnh hưởng các ứng dụng Access của người thử. Cloudflare báo đăng xuất thành công. Sau khoảng chờ, tải lại bỏ cache từng tab cũ. Cả ba chuyển tới màn hình chọn tài khoản Google. Không dùng nội dung cũ còn hiển thị trên tab làm bằng chứng phiên còn hiệu lực.
+- Đây là ca người dùng tự đăng xuất toàn team, chưa thử quản trị viên thu hồi từ xa. Phiên nội bộ Grafana và Argo CD có thể vẫn còn sau khi qua Access lần nữa. Không lưu cookie, URL callback, email hoặc mã MFA trong hồ sơ.
+
+### Quyền thực tế và phần còn mở
+
+RoleBinding trong blogapp-dev trỏ tới argo-rollouts-dashboard thuộc argo-rollouts. Role cấp patch rollouts/status cho năm tên ứng dụng. Kiểm tra can-i với postservice cho kết quả sau.
+
+| Namespace | patch rollouts | patch rollouts/status |
+|---|---|---|
+| blogapp-dev | no | yes |
+| monitoring | no | no |
+
+RBAC giới hạn theo subresource, không giới hạn từng trường status hay phân biệt người dùng trình duyệt. Không thêm Viewer vào route operator. Nếu cần Viewer, triển khai riêng Dashboard chỉ đọc với ServiceAccount không có patch và policy Access riêng.
+
+Để đóng các ca còn thiếu, dùng danh tính thử được duyệt. Kiểm tra Viewer Argo CD xem được ứng dụng nhưng không được sync, Grafana Viewer xem được Overview và HPA nhưng không lưu sửa dashboard. Kiểm tra tài khoản ngoài nhóm bị chặn trên Grafana và đối chiếu log. Không coi kết quả kiểm tra phiên ẩn danh là bằng chứng phân quyền. Nếu truy cập ngoài dự kiến, đóng route liên quan và dùng SSM trong lúc điều tra.
+
+## Lịch sử chuẩn bị ngày 13/12/2026
+
 Ngày 13/12/2026, người vận hành xác nhận đã lưu token mã hóa. Đã chuẩn bị manifest và script nạp Secret, chưa deploy connector hoặc công bố route. Access Application Argo CD đã được người vận hành lưu, chưa kiểm thử MFA và hai email qua dashboard. Nhánh triển khai là `feat/cloudflare-tunnel`; xem GitHub và tiến độ infra để xác minh merge, CI và runtime.
 
 ## Lưu token trên Mac

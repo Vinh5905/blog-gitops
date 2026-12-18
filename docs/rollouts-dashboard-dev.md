@@ -80,3 +80,51 @@ Thử GET http://argo-rollouts-dashboard.argo-rollouts.svc.cluster.local:3100/ro
 Xóa các Pod thử sau khi chạy. HTTP 403 vẫn chứng tỏ đã có phản hồi HTTP. Kiểm tra lại từ trình duyệt qua Access sau khi tạo route.
 
 Hai selector trong cùng một phần tử from phải cùng khớp. Giới hạn quyền tạo Pod và sửa nhãn trong cloudflare-tunnel. Những policy khác có thể cho phép thêm nguồn. Policy này không hạn chế egress, lưu lượng từ node sở tại hay quyền quản trị Kubernetes. Khi gặp lỗi, giữ route đóng, kiểm tra nhãn, cổng, Calico và các policy khác. Prune đang tắt nên revert Git có thể để lại policy trên cluster.
+
+## 9.8.21 — Manual Abort và phục hồi PostService qua Git
+
+Ngày 18/12/2026, giờ UTC, namespace `blogapp-dev`. [PR #71](https://github.com/Vinh5905/blog-gitops/pull/71) (`8340bfb`) chỉ đổi `services.postservice.restartTrigger` từ `pressure-recheck-001` sang `dashboard-abort-001`. Image và migration giữ nguyên. Mục tiêu là thử quyết định dừng phát hành sau khi kiểm tra tự động đã đạt.
+
+| UTC | Bằng chứng |
+|---|---|
+| 09:44:39 | Green `555f575c86` revision 5 tăng từ 0 lên 1. Blue `65c7db46b` revision 4 vẫn active. |
+| 09:45:05–09:46:35 | AnalysisRun `postservice-555f575c86-5-pre` Successful, metric `revision-scrape-ready` trả về 1 cả 3 lần. Rollout vào BlueGreenPause. Preview có readiness và liveness UP, JWT sai trả HTTP 401. |
+| 09:55:39 | Người vận hành chọn Abort trên [Dashboard](https://rollouts-dev.todicode.tech/rollouts/). Rollout Degraded, `status.abort=true`. Argo CD Synced vì Git vẫn yêu cầu template Green. |
+| 09:56:09 | Green về 0 sau 30 giây. Preview vẫn chọn Green nên có thể không có endpoint. Service active chỉ có Blue Ready. Smoke HTTPS đạt sau Abort, Prometheus ghi nhận request API trên Blue. |
+| 10:02:45 | Argo CD đang đồng bộ [PR #72](https://github.com/Vinh5905/blog-gitops/pull/72) (`d227fc3`). Ba Job PreSync migration đều Complete. |
+| 10:02:46 | Revision 6 dùng lại ReplicaSet Blue. Chỉ Service preview đổi selector về `65c7db46b`. |
+| 10:03:01 | Cờ abort đã mất, PostService Healthy, Blue 1/1, Green 0/0. Endpoint active vẫn là `postservice-65c7db46b-n55xs`, 0 restart. Argo CD báo Succeeded cho blogapp-dev, 16/16 ứng dụng Synced và Healthy. |
+
+**Kết quả đạt.** Smoke HTTPS tại https://dev.blogapp.todicode.tech đạt sau revert, gồm đăng nhập, bài viết, bình luận, JWT sai và quyền sở hữu. Script dọn bài viết và bình luận, giữ hai tài khoản thử. Các lần kiểm tra không đo liên tục từng request nên chưa đủ để khẳng định không có gián đoạn nào.
+
+### Cách lặp lại và xử lý khi chưa phục hồi
+
+1. Đối chiếu context dev, hash và AnalysisRun đúng lần phát hành. Chỉ thử Abort khi Green đã Ready, đã kiểm tra preview và đang dừng trước Promote. Nếu active đã đổi, dừng bài thử và đánh giá rollback sau cutover riêng.
+2. Chọn PostService rồi Abort. Kiểm tra các lệnh dưới đây trước và sau revert. AnalysisRun giữ kết quả Successful vì quyết định Abort đến sau khi phép đo kết thúc. Ca này khác với [Abort do metric thất bại](bluegreen-analysis.md).
+3. Xác minh Blue còn endpoint Ready và Green về 0. Không dùng thời gian giữ Blue sau Promote để suy ra thời gian dọn Green sau Abort.
+4. Kiểm tra tương thích schema và diff trước khi revert. Trong bài này dùng `git revert -m 1 --no-edit 8340bfb` trên nhánh mới từ main vì #71 là merge commit và parent thứ nhất là main. Không chạy lại lệnh cho bài đã hoàn tất. Commit revert `8753f6c` khôi phục đúng cây Git `a56f96d`. Chờ CI xanh rồi merge qua PR. Tránh Retry vì sẽ thử lại bản vừa hủy.
+5. Nếu vẫn Degraded, đối chiếu SHA, operation và Job PreSync trước khi xem event Rollout. Không sửa tay selector hoặc xóa ReplicaSet. Chạy lại smoke HTTPS sau khi hai selector cùng trỏ bản ổn định.
+
+```bash
+kubectl config current-context
+```
+
+```bash
+kubectl -n blogapp-dev describe rollout postservice
+```
+
+```bash
+kubectl -n blogapp-dev get rs,pods -l app=postservice -o wide
+```
+
+```bash
+kubectl -n blogapp-dev get svc postservice postservice-preview -o wide
+```
+
+```bash
+kubectl -n blogapp-dev get endpointslices -l kubernetes.io/service-name=postservice -o wide
+```
+
+```bash
+kubectl -n argocd get application blogapp-dev -o 'custom-columns=SHA:.status.sync.revision,SYNC:.status.sync.status,HEALTH:.status.health.status,OP:.status.operationState.phase'
+```
