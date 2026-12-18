@@ -124,6 +124,8 @@ jobs:
             platform/manifests/dev/monitoring/blogapp-gateway-hpa.json \
             "$RUNNER_TEMP/rendered/monitoring.yaml"
 
+          python ci/validate-dashboard.py platform/manifests/dev/monitoring/blogapp-node-pressure.json "$RUNNER_TEMP/rendered/monitoring.yaml"
+
       - name: Scan Kubernetes manifests
         shell: bash
         run: |
