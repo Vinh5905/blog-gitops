@@ -7,6 +7,8 @@ database:
 ingress:
   enabled: true
   host: dev.blogapp.todicode.tech
+  additionalHosts:
+    - blogapp-dev.todicode.tech
 
 corsAllowedOrigins:
   - https://dev.blogapp.todicode.tech
