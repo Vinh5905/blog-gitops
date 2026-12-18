@@ -10,7 +10,9 @@ metadata:
 spec:
   ingressClassName: traefik
   rules:
-    - host: {{ required "ingress.host is required" $ingress.host | quote }}
+    {{- $primary := required "ingress.host is required" $ingress.host }}
+    {{- range (concat (list $primary) ($ingress.additionalHosts | default list) | uniq) }}
+    - host: {{ . | quote }}
       http:
         paths:
           - path: /api
@@ -27,4 +29,5 @@ spec:
                 name: blog-client
                 port:
                   number: 8080
+    {{- end }}
 {{- end }}
