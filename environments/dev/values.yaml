@@ -33,6 +33,8 @@ services:
     memoryRequest: 384Mi
     restartTrigger: "dashboard-promote-001"
   userauthservice:
+    resilienceEnabled: true
+    memoryRequest: 384Mi
     restartTrigger: "analysis-001"
   commentservice:
     resilienceEnabled: true
