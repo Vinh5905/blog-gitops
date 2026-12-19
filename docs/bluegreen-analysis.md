@@ -83,7 +83,7 @@ Smoke test HTTPS đã PASS trên Blue sau abort, trước khi revert. Lần ch�
 ```bash
 cd /d/blog_app_microservices && (
   unset MSYS_NO_PATHCONV MSYS2_ARG_CONV_EXCL
-  BLOG_URL=https://dev.blogapp.todicode.tech bash scripts/smoke-test.sh
+  BLOG_URL=https://blogapp-dev.todicode.tech bash scripts/smoke-test.sh
 )
 ```
 

@@ -34,15 +34,15 @@ services:
   postservice:
     resilienceEnabled: true
     memoryRequest: 384Mi
-    restartTrigger: "cors-dual-origin-001"
+    restartTrigger: "cors-proxied-origin-002"
   userauthservice:
     resilienceEnabled: true
     memoryRequest: 384Mi
-    restartTrigger: "cors-dual-origin-001"
+    restartTrigger: "cors-proxied-origin-002"
   commentservice:
     resilienceEnabled: true
     memoryRequest: 384Mi
-    restartTrigger: "cors-dual-origin-001"
+    restartTrigger: "cors-proxied-origin-002"
   api-gateway-server:
     resilienceEnabled: true
     memoryRequest: 320Mi
