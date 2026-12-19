@@ -2,6 +2,8 @@
 
 Mục tiêu là giải thích được **vì sao chọn bước debug tiếp theo**, không phải nhớ 47 tên lỗi hoặc học thuộc một loạt lệnh. Hồ sơ có thật từ quá trình làm BlogApp dev; chỉ nhận phần việc mình đã tham gia và nói rõ phần được hỗ trợ. [Tổng hợp 11/12](BUOI-11-12-2026.md) ghi đủ các lỗi; ở đây chỉ học sâu ba câu chuyện.
 
+**Ôn DR 16/12** · [Danh tính control plane](50-dr-control-plane-identity.md) · [Terraform và NLB](51-dr-terraform-target-drift.md) · [Alloy Pending](52-alloy-pending-after-dr.md)
+
 **Câu hỏi Kubernetes thường gặp:** [CrashLoopBackOff — phân biệt lỗi init và lỗi ứng dụng](47-kubernetes-crashloopbackoff.md). Dùng hai ca 41 và 43 để luyện trả lời trong một phút.
 
 ## Bản đồ cần nhớ
