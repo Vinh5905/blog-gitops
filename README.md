@@ -1,8 +1,10 @@
 # BlogApp GitOps
 
-**Dev · 12/12/2026 · PR #51 · `bbad434`**. Sau khi tự thu hồi worker thứ ba, cả năm Rollout đủ replica, Argo CD báo Synced/Healthy và smoke HTTPS đạt. Đây là kết quả tại lần nghiệm thu, cần kiểm lại trước khi vận hành.
+[Ứng dụng dev](https://blogapp-dev.todicode.tech) · [Argo CD](https://argocd-dev.todicode.tech) · [Grafana](https://grafana-dev.todicode.tech) · [Rollouts](https://rollouts-dev.todicode.tech/rollouts/)
 
-**19/12/2026** · [Nghiệm thu GitHub Webhook qua Cloudflare Tunnel](docs/github-webhook-dev.md). Push thử đã kích hoạt Argo CD refresh đúng SHA.
+**Bàn giao 19/12/2026** · [PR #83](https://github.com/Vinh5905/blog-gitops/pull/83) tại `ee24e97`. Argo CD nhận [webhook](docs/github-webhook-dev.md) từ main và refresh sau khoảng 3 giây. Cả 16 Application Synced và Healthy, năm Rollout giữ nguyên hash. Đây là số liệu tại thời điểm kiểm tra.
+
+[Danh mục tài liệu](docs/README.md) · [Bước 11 và tiêu chí nghiệm thu](https://github.com/Vinh5905/blog-infra/blob/main/docs/final-acceptance-dev.md)
 
 ## Từ mã nguồn đến cụm dev
 
@@ -20,11 +22,13 @@
 | Worker có tự giảm? | [Cluster Autoscaler](docs/cluster-autoscaler.md) · 2 → 3 → 2 worker, một worker mỗi AZ sau thu hồi. Chưa chứng minh HPA tự gây Pending trong cùng bài. |
 | Tìm request chậm ở đâu? | [Monitoring](docs/monitoring-dev.md) · [Overview](docs/blogapp-dashboard.md), Loki, Tempo và [dashboard HPA](platform/manifests/dev/monitoring/blogapp-gateway-hpa.json). |
 | Cảnh báo đến được Slack? | [Cấu hình Slack](docs/slack-alerts.md) và [thử mất scrape PostService](docs/metrics-alert-drill.md) ghi nhận FIRING rồi RESOLVED. |
-| Tìm nguyên nhân sự cố? | [47 hồ sơ](docs/troubleshooting/README.md) và [gợi ý vấn đáp](docs/troubleshooting/PHONG-VAN.md). |
+| Tìm nguyên nhân sự cố? | [53 hồ sơ](docs/troubleshooting/README.md) và [gợi ý vấn đáp](docs/troubleshooting/PHONG-VAN.md). |
 
 ## Kiểm tra chỉ đọc trên đúng context dev
 
 ~~~sh
+kubectl config current-context
+# Chỉ tiếp tục sau khi xác nhận đúng cluster dev.
 kubectl get nodes -L topology.kubernetes.io/zone
 kubectl -n argocd get applications.argoproj.io
 kubectl -n blogapp-dev get rollouts.argoproj.io,hpa,jobs
@@ -37,6 +41,4 @@ kubectl -n kube-system get deployment cluster-autoscaler
 
 ## Việc tiếp theo
 
-Ưu tiên [phục hồi dữ liệu dev](https://github.com/Vinh5905/blog-infra/blob/main/docs/04-nghiem-thu-va-van-hanh.md). Xác minh RDS, etcd, state và các khóa cần để giải mã, phục hồi trong môi trường tách biệt rồi ghi RPO/RTO. Chưa xác nhận HA, readiness cho production hoặc giới hạn tải tối đa.
-
-Sau DR, thực hiện [nghiệm thu auto-sync](docs/platform-auto-sync.md), triển khai đường quản trị Argo CD, Grafana và Rollouts qua Access/Tunnel, kiểm tra Cloudflare Security trên hostname ứng dụng rồi diễn tập demo. Xem [kế hoạch và điều kiện chốt dev](https://github.com/Vinh5905/blog-infra/blob/main/docs/ke-hoach-hoan-thien-dev.md). Các hostname dashboard mới chưa được nghiệm thu.
+Chạy lại [k6 qua Cloudflare](docs/k6-dev-baseline.md), đo HPA và Cluster Autoscaler trong cùng cửa sổ. Phân biệt thiếu tài nguyên khi xếp lịch với CPU sử dụng cao. Khi đổi image, kiểm Green qua preview trước khi Promote. Xem [quyền trên Rollouts Dashboard](docs/rollouts-dashboard-dev.md) và [đường quản trị](docs/cloudflare-tunnel-dev.md).

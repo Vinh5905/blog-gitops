@@ -1,5 +1,15 @@
 # Nghiệm thu GitHub Webhook trên dev
 
+## Xác nhận trên main sau PR #83
+
+Ngày 19/12/2026 lúc 16:07:20 UTC+7, GitHub merge [PR #83](https://github.com/Vinh5905/blog-gitops/pull/83) sau khi [CI](https://github.com/Vinh5905/blog-gitops/actions/runs/50468757639) đạt. Lúc 16:07:23, server ghi `revision: main, touchedHead: true` và `refreshing app from webhook` cho `blogapp-dev`. Không kích hoạt refresh thủ công.
+
+- `status.reconciledAt` là `2026-12-19T09:07:23Z` và `status.sync.revision` trùng SHA merge `ee24e97a2f9955440b8d9d73745ac5b92e79453f`.
+- `operationState.finishedAt` vẫn là `06:57:23 UTC` cùng ngày. PR chỉ đổi tài liệu, nên không có lần sync workload mới. Năm hash giữ nguyên. Cả 16 Application Synced và Healthy.
+- Khoảng ba giây là chênh lệch giữa giờ commit và refresh trong lần này. Chưa có delivery ID hoặc mã HTTP từ giao diện quản trị GitHub.
+
+## Phép thử độc lập trước merge
+
 **19/12/2026 · Đạt từ push đến refresh.** GitHub gửi push thật từ repo `Vinh5905/blog-gitops`. Argo CD nhận đúng nhánh và đối chiếu đúng SHA mà không cần bấm Refresh. Nhánh thử không triển khai workload.
 
 ## Cấu hình đang dùng

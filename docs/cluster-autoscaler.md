@@ -1,5 +1,7 @@
 # Nghiệm thu Cluster Autoscaler trên dev
 
+**Mốc 19/12/2026.** Hai worker Ready là trạng thái đối chiếu trong [bước 11.1](https://github.com/Vinh5905/blog-infra/blob/main/docs/final-acceptance-dev.md). Khi thử lại, ghi riêng số worker và số replica [Gateway](gateway-hpa-bluegreen.md) để phân biệt hai cơ chế mở rộng.
+
 **PASS ngày 12/12/2026.** Cụm đã tăng từ 2 lên 3 worker khi thử tải rồi tự giảm về 2 sau khi bỏ workload thử. Control plane nằm ngoài hai Auto Scaling Group (ASG). Bằng chứng chi tiết dưới đây tập trung vào lần scale-in sau [PR #51](https://github.com/Vinh5905/blog-gitops/pull/51).
 
 ## Cấu hình đã triển khai

@@ -1,5 +1,7 @@
 # Nghiệm thu HPA và Blue-Green cho API Gateway
 
+Để đo lại ở bước 11, dùng [kịch bản k6](k6-dev-baseline.md) và ghi thời điểm HPA tăng replica. Muốn chứng minh HPA kích hoạt [Cluster Autoscaler](cluster-autoscaler.md), cần đối chiếu Pod Pending do thiếu tài nguyên với sự kiện tăng worker trong cùng lần chạy.
+
 **PASS trên dev ngày 12/12/2026.** Trong 15 phút chạy k6 qua HTTPS, Gateway chuyển sang revision mới và k6 ghi nhận 0 HTTP failure trên 24.257 request. Sau khi tải kết thúc, HPA tự giảm về một replica. Kết quả chỉ áp dụng cho tải đọc đã thử trên hai worker.
 
 ## Cấu hình và cách đọc dashboard

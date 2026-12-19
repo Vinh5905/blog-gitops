@@ -1,5 +1,7 @@
 # Nghiệm thu Blue-Green Analysis cho bốn Java service
 
+**19/12/2026** · Ba backend đã nạp CORS mới qua GitOps #81–82. [Hồ sơ cutover](https://github.com/Vinh5905/blog-infra/blob/main/docs/cloudflare-security-dev.md) ghi hash, kết quả preflight và Blue về 0. [PR #83](github-webhook-dev.md) chỉ refresh Git, không tạo Green.
+
 **Kết quả trên dev ngày 12/12/2026.** Cả bốn service đã triển khai Green thật, vượt qua kiểm tra Prometheus và smoke test preview, sau đó được promote thủ công. Riêng PostService đã thử thêm tình huống Green lỗi và xác nhận controller tự abort trước khi chuyển traffic.
 
 ## Tổng hợp bằng chứng triển khai

@@ -1,5 +1,7 @@
 # Triển khai monitoring dev
 
+**19/12/2026** · Truy cập [Grafana](https://grafana-dev.todicode.tech) qua [Access và Tunnel](cloudflare-tunnel-dev.md). Phương án ALB cho dashboard và hostname webhook cũ trong nhật ký đã được thay thế.
+
 **Nghiệm thu đến 12/12/2026.** Các phần bên dưới lưu nhật ký theo ngày. Những bước chờ thực hiện trong nhật ký cũ chỉ phản ánh thời điểm ghi.
 
 | Tín hiệu | Cách đối chiếu |
@@ -71,7 +73,7 @@ Render lại chart 94.2.2 với values hiện có, kiểm tra tài nguyên đư�
 3. Chờ operation Succeeded, kiểm tra Pod/PVC; kỳ vọng Grafana PVC 2Gi, Prometheus 10Gi và Alertmanager 2Gi được provision qua EBS CSI theo scheduling của từng Pod.
 4. Kiểm tra Prometheus targets, mở Grafana qua đường quản trị và xác nhận dashboards trước khi bật auto-sync monitoring. Tiếp theo mới thêm scrape metrics ứng dụng, alert, Loki/Tempo/Alloy theo kế hoạch chung.
 
-## Dashboard qua tên miền HTTPS
+## Phương án dashboard qua ALB trước khi chuyển sang Tunnel (lịch sử)
 
 Người vận hành muốn dashboard có tên miền như ví dụ Argo CD của giảng viên. Đề xuất cho dev: argocd.dev.blogapp.todicode.tech và grafana.dev.blogapp.todicode.tech. Đây là tên dự kiến, chưa tạo DNS/certificate/Ingress.
 
@@ -179,7 +181,7 @@ Các lựa chọn: SSM port forwarding hiện dùng (không cần expose UI publ
 
 Đề xuất cho dev: website public -> Cloudflare proxied DNS/WAF/rate limit -> ALB HTTPS hiện có -> Traefik -> app; dashboard -> Cloudflare Access -> Tunnel connector -> ClusterIP Argo/Grafana, tránh expose thêm UI trên ingress ALB public. Prometheus/Alertmanager giữ nội bộ, SSM làm đường quản trị dự phòng. Cần bảo vệ origin ALB khỏi đường truy cập vòng qua Cloudflare khi thêm WAF; chỉ thêm DNS proxy chưa chứng minh origin được khóa. Không mặc định dùng global AOP với ALB hoặc Tunnel: AOP cần origin enforcement phù hợp, global certificate dùng chung mọi account, và Tunnel không dùng AOP.
 
-Webhook hiện có Exact /api/webhook trên dev.blogapp.todicode.tech phải tiếp tục nhận GitHub events với HMAC secret. Giữ endpoint/hostname riêng cho webhook, không áp interactive Access login hoặc browser challenge. Nếu thiết kế Access ngoại lệ theo path thì giới hạn đúng endpoint; không bypass /api/* hoặc toàn Argo. Chưa thay URL webhook hoặc secret.
+Cập nhật 19/12 · Xem [route webhook riêng](github-webhook-dev.md). Host cũ và Ingress cũ đã gỡ. Không áp dụng ngoại lệ Access cho toàn bộ `/api`.
 
 Lộ trình đề xuất sau metrics ứng dụng/alerts/logs-traces: Access+Tunnel cho dashboard, sau đó WAF + rate limit có phạm vi cho public web, cuối cùng Turnstile signup nếu cần. Turnstile bắt buộc validate token ở backend. Cloudflare Free Managed Ruleset không tương đương full Managed/OWASP Ruleset; theo bảng hiện tại Free có 1 rate limiting rule. Cần kiểm tra quota/identity provider/MFA khi triển khai. Universal SSL trên full zone chỉ root+subdomain một cấp; hostname nhiều tầng dự kiến trước đây cần đối chiếu zone/chứng chỉ trước khi chọn, không giả định ACM origin cert giải quyết TLS edge.
 

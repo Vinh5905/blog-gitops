@@ -1,5 +1,11 @@
 # Auto-sync cho nền tảng dev
 
+## Đối chiếu Git và cluster ngày 19/12/2026
+
+Có 11 Application tự đồng bộ với selfHeal bật và prune tắt. Năm Application thủ công là `blogapp-dev-config`, `platform-cloudflared-dev`, `platform-monitoring-dev`, `platform-loki-dev` và `platform-tempo-dev`. Khi cấu hình backend đổi, xem diff và sync config trước khi thay Pod template. Khi nâng chart, kiểm tra version, CRD và PVC. Khi sửa Tunnel, kiểm tra token và policy Access riêng.
+
+[PR #83](github-webhook-dev.md) đã kiểm đường refresh trên main. Với chart ngoài, đối chiếu version của chart con và SHA Git của root riêng. Các bảng theo ngày bên dưới phản ánh từng giai đoạn.
+
 ## 2.2 · Chính sách cho năm Application thủ công ngày 12/12/2026
 
 Lúc 13:49:54 UTC, cả 15 Application Synced/Healthy. Đối chiếu với Git 317c20b cho thấy 10 Application tự đồng bộ và 5 Application thủ công. Thay đổi trong nhánh này chỉ bật automated.enabled và selfHeal cho platform-alloy-dev, giữ prune=false và ServerSideApply=true. Sau khi root nhận bản merge, kỳ vọng 11 tự động và 4 thủ công. Chưa xác nhận trạng thái sau merge.
