@@ -42,7 +42,7 @@ spec:
             publishedService:
               enabled: false
             ingressEndpoint:
-              hostname: dev.blogapp.todicode.tech
+              hostname: blogapp-dev.todicode.tech
         service:
           spec:
             type: NodePort
