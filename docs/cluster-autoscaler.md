@@ -51,7 +51,7 @@ Chạy từ Git Bash trong repo blog_app_microservices. Mỗi lần chạy tạo
 ```bash
 (
   unset MSYS_NO_PATHCONV MSYS2_ARG_CONV_EXCL
-  BLOG_URL=https://dev.blogapp.todicode.tech bash scripts/smoke-test.sh
+  BLOG_URL=https://blogapp-dev.todicode.tech bash scripts/smoke-test.sh
 )
 ```
 
