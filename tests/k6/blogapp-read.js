@@ -1,9 +1,9 @@
 import http from 'k6/http';
 import { check, fail, sleep } from 'k6';
 
-const BASE_URL = (__ENV.BASE_URL || 'https://dev.blogapp.todicode.tech').replace(/\/$/, '');
+const BASE_URL = (__ENV.BASE_URL || 'https://blogapp-dev.todicode.tech').replace(/\/$/, '');
 if (
-  BASE_URL !== 'https://dev.blogapp.todicode.tech' &&
+  BASE_URL !== 'https://blogapp-dev.todicode.tech' &&
   !/^http:\/\/127\.0\.0\.1:\d+$/.test(BASE_URL)
 ) {
   throw new Error('BASE_URL must be dev HTTPS or a loopback test server');

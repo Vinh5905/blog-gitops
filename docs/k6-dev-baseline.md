@@ -125,7 +125,7 @@ cd /d/blog-gitops && (
   read -r -s -p 'Dev test password: ' K6_PASSWORD
   printf '\n'
   export K6_USERNAME K6_PASSWORD
-  export BASE_URL=https://dev.blogapp.todicode.tech
+  export BASE_URL=https://blogapp-dev.todicode.tech
   export K6_NO_USAGE_REPORT=true
   result_dir=$(mktemp -d -t blogapp-k6.XXXXXX)
   printf 'Report: %s/summary.txt\n' "$result_dir"

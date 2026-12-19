@@ -119,7 +119,7 @@ while time.monotonic() < deadline:
 
     try:
         with urllib.request.urlopen(
-            "https://dev.blogapp.todicode.tech/api/post/getAllPosts",
+            "https://blogapp-dev.todicode.tech/api/post/getAllPosts",
             timeout=10,
         ) as response:
             api_status = response.status
