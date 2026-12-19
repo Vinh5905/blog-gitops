@@ -1,5 +1,11 @@
 # Cloudflare Tunnel cho dashboard dev
 
+## Điểm truy cập ngày 19/12/2026
+
+Ba dashboard dùng Access qua Tunnel `blogapp-dev-dashboards`. [Argo CD](https://argocd-dev.todicode.tech), [Grafana](https://grafana-dev.todicode.tech) và [Rollouts](https://rollouts-dev.todicode.tech/rollouts/) có audience riêng. Phiên chưa xác thực được chuyển tới Access. Sau Access, Argo CD và Grafana vẫn yêu cầu quyền trong ứng dụng. [Rollouts Dashboard](rollouts-dashboard-dev.md) thao tác bằng ServiceAccount trong phạm vi được cấp.
+
+Route thứ tư dành cho [GitHub Webhook](github-webhook-dev.md), chỉ khớp `^/api/webhook$` trên `webhook-dev.todicode.tech`. Giữ Prometheus và Alertmanager nội bộ. Các bước dựng ban đầu bên dưới là nhật ký, tránh tạo trùng route hoặc thay khóa khi chỉ cần kiểm tra.
+
 ## 9.9 — Nghiệm thu ngày 18/12/2026
 
 Cụm dev tại mốc GitOps `d227fc3`. Connector cloudflared 1/1 Ready, 0 restart tại thời điểm kiểm tra. Cả 16 Application Synced và Healthy. Một Pod connector vẫn là điểm gián đoạn khi Pod bị thay thế.

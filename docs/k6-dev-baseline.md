@@ -1,5 +1,25 @@
 # k6: kiểm tra tải nhỏ qua dev HTTPS
 
+## Bước 11.2 · Đo lại qua Cloudflare
+
+Chạy từ gốc blog-gitops bằng Bash với k6, một tài khoản dev dành cho test và ít nhất một bài đọc được. Dùng [script hiện tại](../tests/k6/blogapp-read.js). Bài đọc gọi login một lần ở setup. Tránh retry liên tục khi gặp 429.
+
+~~~bash
+(
+  set -eu
+  export BASE_URL=https://blogapp-dev.todicode.tech
+  read -rp 'Tài khoản dev: ' K6_USERNAME
+  read -rsp 'Mật khẩu: ' K6_PASSWORD
+  echo
+  export K6_USERNAME K6_PASSWORD
+  out="$HOME/blogapp-final-acceptance"
+  mkdir -p "$out"
+  k6 run --vus 1 --duration 30s --summary-export="$out/k6-1vu-$(date -u +%Y%m%dT%H%M%SZ).json" tests/k6/blogapp-read.js
+)
+~~~
+
+Ghi SHA, thời gian UTC, số worker, replica, checks và p95 từng endpoint ở pha read. Yêu cầu checks 100%, lỗi đọc 0%, có mẫu và p95 dưới 1.000 ms cho từng API user, posts và comments. Dừng nếu setup lỗi hoặc nhận HTML challenge. Không dùng p95 gộp để kết luận từng endpoint đạt. [Phiếu bước 11](https://github.com/Vinh5905/blog-infra/blob/main/docs/final-acceptance-dev.md) ghi cách kiểm HPA và ASG. Các số liệu 12/12 bên dưới có trước lần chuyển hostname.
+
 ## Mục tiêu và trạng thái
 
 **Kết quả ngày 12/12/2026.** Tải đọc qua HTTPS sau [nghiệm thu alert](metrics-alert-drill.md). p95 tính trên tổng HTTP request của k6. Mỗi vòng có ba check đọc. Tổng request còn bao gồm hai request ngoài pha đọc.

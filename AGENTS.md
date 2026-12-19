@@ -1,5 +1,9 @@
 # AGENTS.md — blog-gitops
 
+**Mốc đối chiếu 19/12/2026** · Source `1d2a953`, GitOps `ee24e97`, infra `de1460f`. Kiểm lại HEAD, môi trường và quyền trước thao tác. Giữ nguyên thay đổi chưa bàn giao. Dùng nhánh theo mục đích như `docs/...`, `feat/...`, `fix/...` hoặc `test/...`. Không đưa bí mật vào log, tài liệu hay ảnh demo.
+
+[Phát hành Blue-Green](docs/release-dev.md) · [Xử lý theo triệu chứng](docs/incident-triage.md) · [RBAC và NetworkPolicy](docs/access-matrix.md)
+
 Hướng dẫn cho teammate và coding agent làm việc từ thư mục gốc repo. Repo này quản lý trạng thái mong muốn của ứng dụng và platform dev. [blog_app_microservices](https://github.com/Vinh5905/blog_app_microservices) build và phát hành image. [blog-infra](https://github.com/Vinh5905/blog-infra) sở hữu AWS, kubeadm, bootstrap Argo CD và CMP.
 
 ## Đọc trước khi sửa
@@ -8,13 +12,11 @@ Hướng dẫn cho teammate và coding agent làm việc từ thư mục gốc r
 2. Chạy `git status --short --branch`, `git diff --stat` và `git diff --cached --stat`. Giữ nguyên thay đổi chưa bàn giao. Với checkout sạch, fetch origin và tạo nhánh theo mục đích từ origin/main, ví dụ `feat/...`, `fix/...`, `docs/...` hoặc `test/...`.
 3. Xác nhận context dev trước khi xem cluster. Không ghi kubeconfig, token, private key, Secret đã giải mã hoặc manifest chứa chúng vào Git, CI log hay ảnh demo.
 
-## Mốc bàn giao 12/12/2026
+## Mốc vận hành dev
 
-GitOps #51 `bbad434`, source #21 `e947c8b`, infra #16 `a4fdff3`. Sau scale-in, năm Rollout đủ replica, hai worker Ready, smoke HTTPS đạt. Đây là mốc đã quan sát. Kiểm tra lại trước khi suy luận về trạng thái đang chạy.
+Ngày 19/12 ghi nhận 16 Application Healthy/Synced và năm Rollout Healthy. Xem [11 app tự sync và 5 app manual](docs/platform-auto-sync.md). [Webhook](docs/github-webhook-dev.md) qua Tunnel đã có bằng chứng refresh sau PR #83. Kiểm operation và revision riêng. Dashboard Argo CD, Grafana và Rollouts dùng [Access](docs/cloudflare-tunnel-dev.md). Giữ Prometheus và Alertmanager nội bộ.
 
-- [Analysis](docs/bluegreen-analysis.md) đã thử Green trên bốn service Java. Ca lỗi PostService xác nhận abort trước cutover và revert qua Git.
-- [HPA Gateway](docs/gateway-hpa-bluegreen.md) và [Cluster Autoscaler](docs/cluster-autoscaler.md) đã thử riêng. Chưa có bằng chứng HPA gây Pending rồi tăng worker trong cùng bài.
-- [Observability](docs/monitoring-dev.md) có Prometheus, Grafana, Alloy, Loki, Tempo và [Slack](docs/metrics-alert-drill.md). Tra [troubleshooting](docs/troubleshooting/README.md) trước khi lặp lại thao tác recovery.
+Tra [troubleshooting](docs/troubleshooting/README.md) trước khi lặp thao tác. HPA và Autoscaler từng được kiểm riêng. Chỉ kết luận liên hoàn khi có sự kiện cùng lần thử.
 
 ## Chọn đúng nơi sửa
 
@@ -69,6 +71,6 @@ kubectl -n blogapp-dev get pods -o wide
 - Kiểm tra Job PreSync, selector và endpoint Green, AnalysisRun đúng hash, rồi smoke preview. Không dùng HTTPS active để chứng minh Green. Giữ promote thủ công theo phạm vi được giao. Nếu Green lỗi, giữ active, lấy log và xác định thay đổi cần revert qua PR. Kiểm tương thích schema trước rollback.
 - Không ghi đè selector của Rollouts hoặc replicas Gateway do HPA quản lý. Sau promote, kiểm Blue về 0 sau thời gian chờ, HTTPS và Argo CD. Không bật prune hàng loạt để dọn drift.
 
-## Việc tiếp theo
+## Nghiệm thu và cập nhật tài liệu
 
-Phối hợp infra thử DR cô lập trước. Sau đó kiểm webhook, polling, self-heal và prune, triển khai Access/Tunnel cho Argo CD, Grafana, Rollouts rồi kiểm Cloudflare Security và demo liên hoàn. Các route dashboard mới vẫn là kế hoạch. Giữ Prometheus và Alertmanager nội bộ. Ghi SHA, thời gian, kết quả thật, giới hạn và cách hoàn nguyên vào hồ sơ đúng chủ đề trong docs. Phân biệt merge, sync, promote và nghiệm thu.
+Theo [phiếu bước 11](https://github.com/Vinh5905/blog-infra/blob/main/docs/final-acceptance-dev.md). Ghi SHA, giờ, kết quả, giới hạn và cách hoàn nguyên. Khi đổi policy, kiểm cả ca được phép và bị từ chối rồi cập nhật ma trận quyền. Khi đổi sync policy, đối chiếu Git và live trước khi sửa số lượng trong tài liệu.

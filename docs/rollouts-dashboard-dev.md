@@ -1,5 +1,7 @@
 # 9.8 — Argo Rollouts Dashboard cho BlogApp dev
 
+**19/12/2026** · Mở [Dashboard](https://rollouts-dev.todicode.tech/rollouts/) sau Access. Kiểm active qua https://blogapp-dev.todicode.tech và kiểm Green qua Service preview. Địa chỉ trong lần revert cũ chỉ là bằng chứng lịch sử.
+
 ## Phạm vi
 
 Chart argo-rollouts 2.43.11, server v1.10.2. Đây là hướng dẫn triển khai và nghiệm thu. Render thành công chưa xác nhận quyền thực tế trên cluster.
