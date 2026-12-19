@@ -1,19 +1,20 @@
-# Backend CI run 50440417796, source 1d2a9531828c04a67885589e2a2eee7cdf2e0d36.
+# Backend CI run 48857934698, source e947c8ba3ec8ae5508267edada5f180780bbe8e5.
 migration:
   enabled: true
   images:
-    userauthservice: "ghcr.io/vinh5905/blog_app_microservices/migration-userauthservice@sha256:266d35c424aea21d04f59fe228fc05db16f6d5556f84e7c5ee7d14c66509e118"
-    postservice: "ghcr.io/vinh5905/blog_app_microservices/migration-postservice@sha256:a567dd950d87be990972cd65a99a11ff4a49b70024e4ff6f79c48c268c94552c"
-    commentservice: "ghcr.io/vinh5905/blog_app_microservices/migration-commentservice@sha256:1420ed7cba73f498be38327e41067d2b0332ef6b75278a9f22e881e95ad41e20"
+    userauthservice: "ghcr.io/vinh5905/blog_app_microservices/migration-userauthservice@sha256:ed6e7411dc7b6d17a24b296034027b6af42be1b0e1a0c973be2704c65be4b3d3"
+    postservice: "ghcr.io/vinh5905/blog_app_microservices/migration-postservice@sha256:cd041503159cd48d0d856ed43e7efde7007269b2054e7d4b3b3fb00fe050263b"
+    commentservice: "ghcr.io/vinh5905/blog_app_microservices/migration-commentservice@sha256:bee9b656f62e5916ded85fb2d8808b08872169f3cf3d8be4307ee7277e0ee6fa"
 
 services:
   userauthservice:
-    image: "ghcr.io/vinh5905/blog_app_microservices/userauthservice@sha256:ae9ce36ef5c0e64091800feb1d14de38dc857a2ab3ecad60a7c625f3cc92e517"
+    image: "ghcr.io/vinh5905/blog_app_microservices/userauthservice@sha256:ae85fa7e7e79d67be3c62d0a1117f6ade56a9e336e29ba40d45d67d828f6275f"
   postservice:
-    image: "ghcr.io/vinh5905/blog_app_microservices/postservice@sha256:de22862fdf79c8aa62ed5b8076741df370f7f14b0c34e585953451e7c89215ed"
+    image: "ghcr.io/vinh5905/blog_app_microservices/postservice@sha256:c4fadc70523a765334abe008b7773a50bcf2d106dc6a60a9a6c056e7f450eb61"
   commentservice:
-    image: "ghcr.io/vinh5905/blog_app_microservices/commentservice@sha256:7ee88f62bbc3c62c4b2318b356ad79882f00aec51673afebd1d714c6dfc08199"
+    image: "ghcr.io/vinh5905/blog_app_microservices/commentservice@sha256:0ef7ea626cf7bd93bf4ae4d0aa6e1b92fc868d8100cfe47586b7cb34de70127c"
   api-gateway-server:
-    image: "ghcr.io/vinh5905/blog_app_microservices/api-gateway-server@sha256:5c55a23ed717142293dc2912021e152666b288c8a43c5d4db2c4c787bd60dd76"
+    image: "ghcr.io/vinh5905/blog_app_microservices/api-gateway-server@sha256:f6947217e81040ab3dbb7cf58b3c917837e464ee54aea15264a9e963ca8127ae"
   blog-client:
+    # blog-client only: CI 50440417796, source 1d2a9531828c04a67885589e2a2eee7cdf2e0d36.
     image: "ghcr.io/vinh5905/blog_app_microservices/blog-client@sha256:8bc7f3749b875a8f9bb781990241373cf4871d750987d266e24b2c3f6d1ab4c5"
