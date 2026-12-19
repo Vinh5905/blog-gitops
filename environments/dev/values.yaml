@@ -7,9 +7,12 @@ database:
 ingress:
   enabled: true
   host: dev.blogapp.todicode.tech
+  additionalHosts:
+    - blogapp-dev.todicode.tech
 
 corsAllowedOrigins:
   - https://dev.blogapp.todicode.tech
+  - https://blogapp-dev.todicode.tech
   - http://127.0.0.1:18080
 monitoring:
   enabled: true
@@ -28,13 +31,23 @@ tracing:
   samplingRatio: "1.0"
 
 services:
+  blog-client:
+    resilienceEnabled: true
   postservice:
-    restartTrigger: "analysis-001"
+    resilienceEnabled: true
+    memoryRequest: 384Mi
+    restartTrigger: "cors-dual-origin-001"
   userauthservice:
-    restartTrigger: "analysis-001"
+    resilienceEnabled: true
+    memoryRequest: 384Mi
+    restartTrigger: "cors-dual-origin-001"
   commentservice:
-    restartTrigger: "analysis-001"
+    resilienceEnabled: true
+    memoryRequest: 384Mi
+    restartTrigger: "cors-dual-origin-001"
   api-gateway-server:
+    resilienceEnabled: true
+    memoryRequest: 320Mi
     restartTrigger: "hpa-bluegreen-001"
 
 gatewayHpa:

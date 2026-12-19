@@ -26,6 +26,9 @@ spec:
       labels:
         app: blog-client
     spec:
+      {{- if $service.resilienceEnabled }}
+      {{- include "blogapp.placement" "blog-client" | nindent 6 }}
+      {{- end }}
       automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
@@ -46,11 +49,18 @@ spec:
             periodSeconds: 5
             failureThreshold: 12
           readinessProbe:
+            {{- if $service.resilienceEnabled }}
+            timeoutSeconds: 2
+            {{- end }}
             httpGet:
               path: /health
               port: http
             periodSeconds: 5
           livenessProbe:
+            {{- if $service.resilienceEnabled }}
+            timeoutSeconds: 3
+            failureThreshold: 5
+            {{- end }}
             httpGet:
               path: /health
               port: http

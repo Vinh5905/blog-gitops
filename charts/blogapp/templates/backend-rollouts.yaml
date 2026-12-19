@@ -33,6 +33,9 @@ spec:
       labels:
         app: {{ $name }}
     spec:
+      {{- if $service.resilienceEnabled }}
+      {{- include "blogapp.placement" $name | nindent 6 }}
+      {{- end }}
       automountServiceAccountToken: false
       securityContext:
         runAsNonRoot: true
@@ -104,11 +107,18 @@ spec:
             periodSeconds: 5
             failureThreshold: 36
           readinessProbe:
+            {{- if $service.resilienceEnabled }}
+            timeoutSeconds: 2
+            {{- end }}
             httpGet:
               path: /actuator/health/readiness
               port: management
             periodSeconds: 5
           livenessProbe:
+            {{- if $service.resilienceEnabled }}
+            timeoutSeconds: 3
+            failureThreshold: 5
+            {{- end }}
             httpGet:
               path: /actuator/health/liveness
               port: management
@@ -116,7 +126,7 @@ spec:
           resources:
             requests:
               cpu: 100m
-              memory: 256Mi
+              memory: {{ $service.memoryRequest | default "256Mi" }}
             limits:
               memory: 512Mi
           securityContext:

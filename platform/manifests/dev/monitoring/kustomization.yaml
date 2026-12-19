@@ -3,6 +3,7 @@ kind: Kustomization
 namespace: monitoring
 resources:
   - blogapp-alerts.yaml
+  - node-pressure.yaml
   - grafana-datasource-configmap.yaml
   - tempo-datasource-configmap.yaml
 
@@ -11,6 +12,7 @@ configMapGenerator:
     files:
       - blogapp-overview.json
       - blogapp-gateway-hpa.json
+      - blogapp-node-pressure.json
 
 generatorOptions:
   disableNameSuffixHash: true

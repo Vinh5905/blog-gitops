@@ -9,6 +9,9 @@ spec:
   destinations:
     - server: https://kubernetes.default.svc
       namespace: argo-rollouts
+    # Dashboard Role and RoleBinding live beside the managed Rollouts.
+    - server: https://kubernetes.default.svc
+      namespace: blogapp-dev
   clusterResourceWhitelist:
     - group: ''
       kind: Namespace
@@ -24,5 +27,13 @@ spec:
       kind: ConfigMap
     - group: ''
       kind: ServiceAccount
+    - group: ''
+      kind: Service
     - group: apps
       kind: Deployment
+    - group: rbac.authorization.k8s.io
+      kind: Role
+    - group: rbac.authorization.k8s.io
+      kind: RoleBinding
+    - group: networking.k8s.io
+      kind: NetworkPolicy

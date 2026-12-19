@@ -1,4 +1,4 @@
-# 48. Grafana chạy bình thường nhưng kubectl exec không tìm thấy lệnh
+# 53. Grafana chạy bình thường nhưng kubectl exec không tìm thấy lệnh
 
 **16/12/2026 · Dev · Trước khi snapshot PVC monitoring-grafana.** Cần biết filesystem, lượng dữ liệu và trạng thái SQLite để đối chiếu bản phục hồi khác AZ.
 

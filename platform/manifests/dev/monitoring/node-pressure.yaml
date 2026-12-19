@@ -1,0 +1,73 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: blogapp-node-pressure
+  namespace: monitoring
+  labels:
+    release: monitoring
+    app.kubernetes.io/part-of: blogapp
+spec:
+  groups:
+  - name: blogapp.node.pressure
+    rules:
+    - alert: BlogAppNodeLowMemory
+      expr: node_memory_MemAvailable_bytes / 1048576 < 400
+      for: 2m
+      labels:
+        namespace: blogapp-dev
+        environment: dev
+        severity: warning
+      annotations:
+        summary: Memory available on {{ $labels.instance }}
+        description: < 400 MiB for 2m. Check BlogApp / Node Resource Pressure before promotion.
+    - alert: BlogAppNodeMemoryStall
+      expr: 100 * rate(node_pressure_memory_stalled_seconds_total[2m]) > 5
+      for: 1m
+      labels:
+        namespace: blogapp-dev
+        environment: dev
+        severity: warning
+      annotations:
+        summary: Memory pressure (full) on {{ $labels.instance }}
+        description: '> 5 percent for 1m. Check BlogApp / Node Resource Pressure before promotion.'
+    - alert: BlogAppNodeIOStall
+      expr: 100 * rate(node_pressure_io_stalled_seconds_total[2m]) > 10
+      for: 1m
+      labels:
+        namespace: blogapp-dev
+        environment: dev
+        severity: warning
+      annotations:
+        summary: I/O pressure (full) on {{ $labels.instance }}
+        description: '> 10 percent for 1m. Check BlogApp / Node Resource Pressure before promotion.'
+    - alert: BlogAppNodeMajorFaults
+      expr: rate(node_vmstat_pgmajfault[2m]) > 100
+      for: 2m
+      labels:
+        namespace: blogapp-dev
+        environment: dev
+        severity: warning
+      annotations:
+        summary: Major page faults / s on {{ $labels.instance }}
+        description: '> 100 ops for 2m. Check BlogApp / Node Resource Pressure before promotion.'
+    - alert: BlogAppNodeIOWait
+      expr: 100 * avg by (instance) (rate(node_cpu_seconds_total{mode="iowait"}[2m])) > 15
+      for: 2m
+      labels:
+        namespace: blogapp-dev
+        environment: dev
+        severity: warning
+      annotations:
+        summary: CPU I/O wait on {{ $labels.instance }}
+        description: '> 15 percent for 2m. Check BlogApp / Node Resource Pressure before promotion.'
+    - alert: BlogAppNodeRestarts
+      expr: sum by (node) (increase(kube_pod_container_status_restarts_total{namespace="blogapp-dev"}[5m]) * on(namespace,pod,uid) group_left(node) max by(namespace,pod,uid,node)
+        (kube_pod_info{namespace="blogapp-dev"})) >= 3
+      for: 0s
+      labels:
+        namespace: blogapp-dev
+        environment: dev
+        severity: warning
+      annotations:
+        summary: App container restarts per node (5m) on {{ $labels.node }}
+        description: '>= 3 short for 0s. Check BlogApp / Node Resource Pressure before promotion.'

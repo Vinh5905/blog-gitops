@@ -12,8 +12,109 @@ spec:
     helm:
       releaseName: argo-rollouts
       valuesObject:
+        controller:
+          topologySpreadConstraints:
+            - maxSkew: 1
+              topologyKey: topology.kubernetes.io/zone
+              # Count only peers of this revision during a rolling update.
+              whenUnsatisfiable: DoNotSchedule
+              nodeTaintsPolicy: Honor
+              matchLabelKeys: [pod-template-hash]
+              labelSelector:
+                matchLabels:
+                  app.kubernetes.io/component: rollouts-controller
+                  app.kubernetes.io/instance: argo-rollouts
+                  app.kubernetes.io/name: argo-rollouts
         dashboard:
-          enabled: false
+          enabled: true
+          # Custom namespaced RBAC below replaces the chart's ClusterRole.
+          readonly: false
+          createClusterRole: false
+          extraArgs:
+            - --namespace=blogapp-dev
+          replicas: 1
+
+          service:
+            type: ClusterIP
+            port: 3100
+
+          ingress:
+            enabled: false
+
+          resources:
+            requests:
+              cpu: 25m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 256Mi
+
+        extraObjects:
+          - apiVersion: networking.k8s.io/v1
+            kind: NetworkPolicy
+            metadata:
+              name: rollouts-dashboard-from-cloudflared
+              namespace: argo-rollouts
+            spec:
+              podSelector:
+                matchLabels:
+                  app.kubernetes.io/name: argo-rollouts
+                  app.kubernetes.io/instance: argo-rollouts
+                  app.kubernetes.io/component: rollouts-dashboard
+              policyTypes: [Ingress]
+              ingress:
+                - from:
+                    # Keep both selectors in one peer so both must match.
+                    - namespaceSelector:
+                        matchLabels:
+                          kubernetes.io/metadata.name: cloudflare-tunnel
+                      podSelector:
+                        matchLabels:
+                          app.kubernetes.io/name: cloudflared
+                  ports:
+                    - protocol: TCP
+                      port: 3100
+
+          - apiVersion: rbac.authorization.k8s.io/v1
+            kind: Role
+            metadata:
+              name: blogapp-rollouts-dashboard
+              namespace: blogapp-dev
+            rules:
+              - apiGroups: [argoproj.io]
+                resources: [rollouts, analysisruns, analysistemplates, experiments]
+                verbs: [get, list, watch]
+              - apiGroups: [apps]
+                resources: [deployments, replicasets]
+                verbs: [get, list, watch]
+              - apiGroups: ['']
+                resources: [pods]
+                verbs: [list, watch]
+              # Controller-managed BlueGreenPause and abort use the status
+              # subresource. This also permits other status patches, not spec edits.
+              - apiGroups: [argoproj.io]
+                resources: [rollouts/status]
+                resourceNames:
+                  - api-gateway-server
+                  - blog-client
+                  - commentservice
+                  - postservice
+                  - userauthservice
+                verbs: [patch]
+
+          - apiVersion: rbac.authorization.k8s.io/v1
+            kind: RoleBinding
+            metadata:
+              name: blogapp-rollouts-dashboard
+              namespace: blogapp-dev
+            subjects:
+              - kind: ServiceAccount
+                name: argo-rollouts-dashboard
+                namespace: argo-rollouts
+            roleRef:
+              apiGroup: rbac.authorization.k8s.io
+              kind: Role
+              name: blogapp-rollouts-dashboard
   destination:
     server: https://kubernetes.default.svc
     namespace: argo-rollouts

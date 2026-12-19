@@ -52,6 +52,9 @@ spec:
             reporting_enabled: false
 
         singleBinary:
+          # Only /tmp is disposable. Keep /var/loki on the existing PVC.
+          podAnnotations:
+            cluster-autoscaler.kubernetes.io/safe-to-evict-local-volumes: "temp"
           replicas: 1
           automountServiceAccountToken: false
 

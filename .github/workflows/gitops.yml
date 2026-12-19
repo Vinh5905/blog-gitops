@@ -102,6 +102,9 @@ jobs:
       - name: Test API Gateway autoscaling
         run: python ci/test-hpa.py
 
+      - name: Check dev placement and probes
+        run: python ci/test-placement.py "$RUNNER_TEMP/rendered/app.yaml"
+
       - name: Prepare Rollout Pod templates
         shell: bash
         run: |
@@ -123,6 +126,8 @@ jobs:
           python ci/validate-dashboard.py \
             platform/manifests/dev/monitoring/blogapp-gateway-hpa.json \
             "$RUNNER_TEMP/rendered/monitoring.yaml"
+
+          python ci/validate-dashboard.py platform/manifests/dev/monitoring/blogapp-node-pressure.json "$RUNNER_TEMP/rendered/monitoring.yaml"
 
       - name: Scan Kubernetes manifests
         shell: bash
