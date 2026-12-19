@@ -66,7 +66,7 @@ Chưa dùng khóa age riêng để giải mã trong bước này. Cần kiểm c
 4. Tạo namespace `cloudflare-tunnel` trước khi chạy helper Secret. Cài đúng script từ SHA đã review lên control plane, chạy `python3 bootstrap-cloudflared-secret.py`, xác nhận cluster dev rồi dán riêng token vào prompt ẩn. Người vận hành cung cấp token, không đưa vào SSM Run Command parameters, Git hoặc chat.
 5. Kiểm tra Secret bằng tên, không xuất nội dung. Kiểm tra egress UDP/TCP 7844 tới Cloudflare, DNS và registry từ worker. Chưa xác minh các kết nối này trong bước offline.
 6. Đồng bộ riêng Application `platform-cloudflared-dev` sau khi Project và Secret sẵn sàng. Kiểm Pod Ready, không có restart/OOM và Tunnel Healthy. Healthy chỉ chứng minh connector, chưa chứng minh quyền truy cập dashboard.
-7. Đọc lại Application Access cho `argocd-dev.todicode.tech`, hai email, Google IdP, Independent MFA 8 giờ. Kiểm tra Service Argo CD và TLS nội bộ rồi mới tạo Published application route. Giữ nguyên Ingress `/api/webhook` và đường ứng dụng qua ALB.
+7. Đọc lại Application Access cho `argocd-dev.todicode.tech`, hai email, Google IdP, Independent MFA 8 giờ. Kiểm tra Service Argo CD và TLS nội bộ rồi mới tạo Published application route. Ứng dụng đi qua ALB. Từ 19/12, [webhook GitHub](github-webhook-dev.md) dùng hostname riêng trên Tunnel. Ingress webhook cũ đã gỡ.
 8. Kiểm thử trình duyệt chưa đăng nhập, email ngoài danh sách, từng email cho phép, đăng ký TOTP riêng và yêu cầu MFA. Không ghi QR, TOTP seed, token hoặc cookie vào bằng chứng. Kiểm RBAC Argo CD riêng. Theo dõi tài nguyên trước khi thêm Grafana và Rollouts.
 
 ## Kiểm tra offline

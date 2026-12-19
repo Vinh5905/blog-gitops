@@ -2,6 +2,8 @@
 
 **Dev · 12/12/2026 · PR #51 · `bbad434`**. Sau khi tự thu hồi worker thứ ba, cả năm Rollout đủ replica, Argo CD báo Synced/Healthy và smoke HTTPS đạt. Đây là kết quả tại lần nghiệm thu, cần kiểm lại trước khi vận hành.
 
+**19/12/2026** · [Nghiệm thu GitHub Webhook qua Cloudflare Tunnel](docs/github-webhook-dev.md). Push thử đã kích hoạt Argo CD refresh đúng SHA.
+
 ## Từ mã nguồn đến cụm dev
 
 1. [Source CI](https://github.com/Vinh5905/blog_app_microservices/actions/runs/48857934698) của `e947c8b` phát hành năm image ứng dụng và ba image migration. [release-values.yaml](environments/dev/release-values.yaml) lưu digest. Commit GitOps có thể đổi cấu hình mà giữ nguyên image.

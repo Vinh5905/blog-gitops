@@ -1,5 +1,7 @@
 # Kế hoạch dev bổ sung Checkov và webhook Argo CD
 
+> [Kết quả ngày 19/12/2026](github-webhook-dev.md) thay thế phương án Ingress webhook trong kế hoạch gốc.
+
 Ngày cập nhật 18/11/2026. Phạm vi phục vụ môi trường dev và demo cuối kỳ môn Công nghệ DevOps.
 
 Bản kế hoạch gốc ngày 18/11. Đến 12/12 đã có [auto-sync nền tảng](platform-auto-sync.md), [Alloy, Loki, Tempo và metrics](monitoring-dev.md). Xem [tổng hợp nghiệm thu](../README.md). Để xác nhận webhook cần delivery và thời điểm refresh tương ứng. Trạng thái Synced riêng lẻ chưa đủ.
