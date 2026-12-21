@@ -34,7 +34,7 @@ services:
   postservice:
     resilienceEnabled: true
     memoryRequest: 384Mi
-    restartTrigger: "cors-proxied-origin-002"
+    restartTrigger: "manual-abort-demo-001"
   userauthservice:
     resilienceEnabled: true
     memoryRequest: 384Mi
