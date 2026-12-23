@@ -6,6 +6,12 @@
 
 [Danh mục tài liệu](docs/README.md) · [Bước 11 và tiêu chí nghiệm thu](https://github.com/Vinh5905/blog-infra/blob/main/docs/final-acceptance-dev.md)
 
+## Kiến trúc tổng quan
+
+![Luồng CI/CD và GitOps của BlogApp trên AWS, triển khai Blue-Green, giám sát và sao lưu](docs/images/blogapp-dev-architecture.png)
+
+[Xem ảnh gốc (4800 × 3100)](docs/images/blogapp-dev-architecture.png) · [Khám phá sơ đồ tương tác](https://vinh5905.github.io/blogapp-architecture/#overview)
+
 ## Từ mã nguồn đến cụm dev
 
 1. [Source CI](https://github.com/Vinh5905/blog_app_microservices/actions/runs/48857934698) của `e947c8b` phát hành năm image ứng dụng và ba image migration. [release-values.yaml](environments/dev/release-values.yaml) lưu digest. Commit GitOps có thể đổi cấu hình mà giữ nguyên image.
