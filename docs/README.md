@@ -4,6 +4,7 @@
 
 | Việc cần làm | Đọc theo thứ tự |
 |---|---|
+| Đối chiếu bản phát hành | [Digest đã chọn](../environments/dev/release-values.yaml) → [Hai tình huống Abort](../README.md#kiểm-chứng-blue-green) → [Phân tích Green](bluegreen-analysis.md) |
 | Merge xong chưa thấy thay đổi | [Webhook](github-webhook-dev.md) → [Chính sách sync](platform-auto-sync.md) → [Kiểm tra CMP](cmp-test-cases.md) |
 | Kiểm tra Green, Promote hoặc Abort | [Analysis](bluegreen-analysis.md) → [Dashboard và revert](rollouts-dashboard-dev.md) |
 | Mở dashboard nội bộ | [Cloudflare Tunnel và Access](cloudflare-tunnel-dev.md) |

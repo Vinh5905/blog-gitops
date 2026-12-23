@@ -1,6 +1,8 @@
 # Hồ sơ troubleshooting BlogApp phục vụ phỏng vấn
 
-**Tra nhanh ngày 19/12** · Webhook không cập nhật SHA → [đối chiếu log](../github-webhook-dev.md). Pod đứng khi bật dev → [Alloy Pending](52-alloy-pending-after-dr.md), [EBS CSI](49-ebs-csi-attach-403.md) hoặc [áp lực node](48-node-pressure-liveness.md). Dashboard lỗi → [kiểm tra Access và Tunnel](../cloudflare-tunnel-dev.md).
+**Green bị dừng trước Promote** · Kiểm tra hash của AnalysisRun và thời điểm lấy mẫu. Nếu ba mẫu đều đạt, kiểm tra lịch sử thao tác Abort thủ công. Đối chiếu [hai lần diễn tập PostService](../../README.md#kiểm-chứng-blue-green).
+
+**Tra nhanh** · Webhook không cập nhật SHA → [đối chiếu log](../github-webhook-dev.md). Pod đứng khi bật dev → [Alloy Pending](52-alloy-pending-after-dr.md), [EBS CSI](49-ebs-csi-attach-403.md) hoặc [áp lực node](48-node-pressure-liveness.md). Dashboard lỗi → [kiểm tra Access và Tunnel](../cloudflare-tunnel-dev.md).
 
 Cập nhật ngày **18/12/2026, giờ Việt Nam**. Có **53 hồ sơ**, mỗi lỗi/tình huống một file Markdown. Xem thêm [bảng tổng hợp buổi 11/12](BUOI-11-12-2026.md). Các kết quả phản ánh thời điểm kiểm tra ghi trong từng hồ sơ.
 
